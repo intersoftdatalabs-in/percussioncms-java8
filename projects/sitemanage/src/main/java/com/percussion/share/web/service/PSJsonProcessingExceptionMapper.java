@@ -18,6 +18,7 @@
 package com.percussion.share.web.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.percussion.error.PSExceptionUtils;
 import com.percussion.share.service.exception.PSErrorUtils;
 import com.percussion.share.validation.PSErrors;
 import javax.ws.rs.Produces;
@@ -41,7 +42,10 @@ public class PSJsonProcessingExceptionMapper
   protected PSErrors createErrors(JsonProcessingException exception) {
     String errorMessage = exception.getClass().getName();
 
-    if (log.isDebugEnabled()) log.debug(errorMessage, exception);
+    log.error("{} {}", ERROR_MESSAGE, PSExceptionUtils.getMessageForLog(exception));
+    if (log.isDebugEnabled()) {
+      log.debug(errorMessage, exception);
+    }
 
     PSErrors errors = PSErrorUtils.createErrorsFromException(exception);
 
