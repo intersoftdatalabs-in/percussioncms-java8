@@ -221,9 +221,10 @@ public class PSSearchService implements IPSSearchService {
         PSItemProperties itemProps;
 
         itemProps = folderHelper.findItemPropertiesById(idMapper.getString(myGuid));
-
-        itemsInPage.add(itemProps);
-        pagedContentIdList.add(itemEntry.getContentId());
+        if (itemProps != null) {
+          itemsInPage.add(itemProps);
+          pagedContentIdList.add(itemEntry.getContentId());
+        }
       } catch (Exception e) {
         log.warn(PSExceptionUtils.getMessageForLog(e));
         log.debug(PSExceptionUtils.getDebugMessageForLog(e));

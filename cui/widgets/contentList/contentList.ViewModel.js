@@ -27,9 +27,10 @@ define(['knockout', 'pubsub', 'utils'], function(ko,PubSub, utils) {
             "MY_RECENT_EMPTY_MSG": "This page will list the 20 most recent items you've worked on.  Add new content or open content to have it appear on this list.",
             "SEARCH_RESULTS":"Search Results",
             "SEARCH_RESULTS_EMPTY_MSG": "No content was found matching your search criteria.",
+            "SEARCH_RESULTS_ERROR_MSG": "Unable to load search results. Please try again.",
             "THUMBNAIL_UNAVAILABLE_IMG":"<div class=\"perc-missing-thumb\"><i title=\"Thumbnail is not yet available for this page.\" class=\"perc-missing-thumb-i perc-font-icon icon-camera fas fa-camera fa-5x \"></i></div>",
             "DELETE_PROMPT_MESSAGE":"Are you sure you want to delete this item?",
-            "SEARCH_MAX_RESULTS":200
+            "SEARCH_MAX_RESULTS":50
         };
 
         var item = function(data){
@@ -106,7 +107,7 @@ define(['knockout', 'pubsub', 'utils'], function(ko,PubSub, utils) {
         self.searchResults = [];
         self.hasMoreResults = ko.observable(false);
         self.showMoreResultsRow = ko.computed(function(){
-            return  self.currentTab() === self.constants.SEARCH_RESULTS && self.hasMoreResults;
+            return self.currentTab() === self.constants.SEARCH_RESULTS && self.hasMoreResults();
         });
         self.isEmpty = ko.computed(function () {
             return self.contentListItems().length !== 0;
@@ -186,26 +187,50 @@ define(['knockout', 'pubsub', 'utils'], function(ko,PubSub, utils) {
             else{
                 searchInfo.criteria.SearchCriteria.maxResults = self.constants.SEARCH_MAX_RESULTS;
                 self.options.cm1Adaptor.getSearchResults(searchInfo.criteria).done(function(results){
+                    var pagedList = results && results.PagedItemPropertiesList;
+                    if (!pagedList) {
+                        if (!showMore) {
+                            self.searchResults = [];
+                            self.contentListItems([]);
+                            self.hasMoreResults(false);
+                            self.emptyContentMessage($("<div/>").text(self.constants.SEARCH_RESULTS_ERROR_MSG).html());
+                        }
+                        PubSub.publish("OpenErrorDialog", self.constants.SEARCH_RESULTS_ERROR_MSG);
+                        return;
+                    }
                     var items = [];
-                    var children = results.PagedItemPropertiesList.childrenInPage;
-                    searchInfo.criteria.SearchCriteria.startIndex = results.PagedItemPropertiesList.startIndex + self.constants.SEARCH_MAX_RESULTS;
+                    var children = pagedList.childrenInPage;
+                    var startIndex = pagedList.startIndex || 1;
+                    var childrenCount = pagedList.childrenCount || 0;
+                    searchInfo.criteria.SearchCriteria.startIndex = startIndex + self.constants.SEARCH_MAX_RESULTS;
                     self.searchInfo = searchInfo;
-                    self.hasMoreResults(searchInfo.criteria.SearchCriteria.startIndex <= results.PagedItemPropertiesList.childrenCount);
-                    if(!Array.isArray(children)){
+                    self.hasMoreResults(searchInfo.criteria.SearchCriteria.startIndex <= childrenCount);
+                    if (children == null) {
+                        children = [];
+                    } else if (!Array.isArray(children)) {
                         children = [children];
                     }
-                    if(results.PagedItemPropertiesList.childrenCount > 0){
+                    if (childrenCount > 0) {
                         ko.utils.arrayForEach(children, function(itemdata){
-                            items.push(new item(itemdata));
+                            if (itemdata) {
+                                items.push(new item(itemdata));
+                            }
                         });
                     }
                     if (items.length === 0) {
                         self.emptyContentMessage(self.constants.SEARCH_RESULTS_EMPTY_MSG);
                     }
-                    self.searchResults = showMore?self.searchResults.concat(items):items;
+                    self.searchResults = showMore ? self.searchResults.concat(items) : items;
                     self.contentListItems(self.searchResults);
                 }).fail(function(message){
-                    PubSub.publish("OpenErrorDialog", message);
+                    var errorMsg = message || self.constants.SEARCH_RESULTS_ERROR_MSG;
+                    if (!showMore) {
+                        self.searchResults = [];
+                        self.contentListItems([]);
+                        self.hasMoreResults(false);
+                        self.emptyContentMessage($("<div/>").text(errorMsg).html());
+                    }
+                    PubSub.publish("OpenErrorDialog", errorMsg);
                 }).always(function(){
                     self.isLoading(false);
                 });

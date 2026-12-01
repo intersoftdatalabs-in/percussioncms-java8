@@ -20,6 +20,8 @@
  */
 (function($)
 {
+    var EXTENDED_SEARCH_TIMEOUT_MS = 30000;
+
     $.PercSearchService =
     {
         getSearchResult: getSearchResult,
@@ -71,7 +73,14 @@ function getAsyncSearchResult(searchCriteriaObj, callback)
             callback(true,results.data);
         }
     };
-    $.PercServiceUtils.makeJsonRequest(setUrl, $.PercServiceUtils.TYPE_POST, false, serviceCallback, searchCriteriaObj, serviceCallback);
+    $.PercServiceUtils.makeJsonRequest(
+        setUrl,
+        $.PercServiceUtils.TYPE_POST,
+        false,
+        serviceCallback,
+        searchCriteriaObj,
+        serviceCallback,
+        EXTENDED_SEARCH_TIMEOUT_MS);
     
 }
 function getAsyncSearchExtendedResult(searchCriteriaObj, callback)
@@ -93,7 +102,14 @@ function getAsyncSearchExtendedResult(searchCriteriaObj, callback)
             callback(true,results.data);
         }
     };
-    $.PercServiceUtils.makeJsonRequest(setUrl, $.PercServiceUtils.TYPE_POST, false, serviceCallback, searchCriteriaObj, serviceCallback);
+    $.PercServiceUtils.makeJsonRequest(
+        setUrl,
+        $.PercServiceUtils.TYPE_POST,
+        false,
+        serviceCallback,
+        searchCriteriaObj,
+        serviceCallback,
+        EXTENDED_SEARCH_TIMEOUT_MS);
     
 }
 
