@@ -191,7 +191,7 @@ public class PSEncryptProperties {
    * @param str the property value to check
    * @return <code>true</code> if the property is encrypted.
    */
-  private static boolean isEncrypted(String str) {
+  public static boolean isEncrypted(String str) {
     return StringUtils.startsWith(str, PREFIX) && StringUtils.endsWith(str, SUFFIX);
   }
 }

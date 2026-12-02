@@ -951,6 +951,31 @@ public class PSWorkFlowUtils {
   public static void sendMailWithAttachment(
       File attachment, String subject, String body, String toAddress) throws EmailException {
 
+    String hostProp = getProperty("SMTP_HOST");
+    String portProp = getProperty("SMTP_PORT");
+    if (StringUtils.isBlank(hostProp)) {
+      throw new EmailException(
+          "SMTP_HOST is not configured in rxworkflow.properties. Set SMTP_HOST to the SMTP server hostname.");
+    }
+    if (StringUtils.isBlank(toAddress)) {
+      throw new EmailException(
+          "Report mail recipient address is blank. The requesting user has no sys_email address.");
+    }
+    String fromAddress = resolveSmtpFromAddress();
+    if (StringUtils.isBlank(fromAddress)) {
+      throw new EmailException(
+          "SMTP From address is not configured in rxworkflow.properties. Set SMTP_DEFAULTFROM"
+              + " (fallback SMTP_BOUNCEADDR) to a valid sender address.");
+    }
+    ensureSmtpCredentialEncrypted();
+
+    int smtpPort = 25;
+    if (StringUtils.isNotBlank(portProp) && StringUtils.isNumeric(portProp)) {
+      smtpPort = Integer.parseInt(portProp);
+    } else {
+      log.warn("SMTP_PORT property is not a number. Default port will be used.");
+    }
+
     try {
       // Create Mail
       MultiPartEmail commonsMultiPartEmail;
@@ -960,22 +985,18 @@ public class PSWorkFlowUtils {
       commonsMultiPartEmail.setCharset(EmailConstants.UTF_8);
 
       // SMTP host name and port
-      String hostProp = PSWorkFlowUtils.properties.getProperty("SMTP_HOST", "");
-      String portProp = PSWorkFlowUtils.properties.getProperty("SMTP_PORT", "");
       commonsMultiPartEmail.setHostName(hostProp);
 
-      if (StringUtils.isNotBlank(portProp) && StringUtils.isNumeric(portProp)) {
-        commonsMultiPartEmail.setSmtpPort(Integer.parseInt(portProp));
-      } else {
-        log.warn("SMTP_PORT property is not a number. Default port will be used.");
-        commonsMultiPartEmail.setSmtpPort(25);
-      }
+      commonsMultiPartEmail.setSmtpPort(smtpPort);
 
       // SMTP To Address and Bounce Address
 
       commonsMultiPartEmail.addTo(toAddress);
       String smtpBounceAddr = PSWorkFlowUtils.properties.getProperty("SMTP_BOUNCEADDR", "");
-      commonsMultiPartEmail.setBounceAddress(smtpBounceAddr);
+      if (StringUtils.isNotBlank(smtpBounceAddr)) {
+        commonsMultiPartEmail.setBounceAddress(smtpBounceAddr);
+      }
+      commonsMultiPartEmail.setFrom(fromAddress);
 
       // SMTP Username Password
       String smtpUsername = PSWorkFlowUtils.properties.getProperty("SMTP_USERNAME", "");
@@ -1018,8 +1039,86 @@ public class PSWorkFlowUtils {
 
       // Send Mail
       commonsMultiPartEmail.send();
+    } catch (EmailException e) {
+      throw new EmailException(
+          "Failed to send email with attachment via "
+              + hostProp
+              + ":"
+              + smtpPort
+              + " - "
+              + e.getMessage(),
+          e);
     } catch (Exception e) {
-      throw new EmailException("Failed to send email with attachment", e.fillInStackTrace());
+      throw new EmailException(
+          "Failed to send email with attachment via "
+              + hostProp
+              + ":"
+              + smtpPort
+              + " - "
+              + e.getMessage(),
+          e);
+    }
+  }
+
+  /**
+   * Resolves the sender address for report mail from SMTP_DEFAULTFROM, falling back to
+   * SMTP_BOUNCEADDR and then to SMTP_USERNAME when it is a full email address. Appends MAIL_DOMAIN
+   * when the configured value has no domain part.
+   *
+   * @return the resolved From address, may be blank when nothing usable is configured.
+   */
+  private static String resolveSmtpFromAddress() {
+    String from = getProperty("SMTP_DEFAULTFROM");
+    if (StringUtils.isBlank(from)) {
+      from = getProperty("SMTP_BOUNCEADDR");
+    }
+    if (StringUtils.isBlank(from)) {
+      String username = getProperty("SMTP_USERNAME");
+      if (username != null && username.contains("@")) {
+        from = username;
+      }
+    }
+    if (StringUtils.isBlank(from)) {
+      return from;
+    }
+    return appendMailDomainIfMissing(from.trim());
+  }
+
+  /**
+   * Appends MAIL_DOMAIN to a bare sender name so the From address is a full email address.
+   *
+   * @param email the sender value, assumed not blank.
+   * @return the sender with a domain part, never {@code null}.
+   */
+  private static String appendMailDomainIfMissing(String email) {
+    if (email.contains("@")) {
+      return email;
+    }
+    String mailDomain = getProperty("MAIL_DOMAIN");
+    if (StringUtils.isBlank(mailDomain)) {
+      return email;
+    }
+    if (mailDomain.startsWith("@")) {
+      return email + mailDomain;
+    }
+    return email + "@" + mailDomain;
+  }
+
+  /**
+   * Migrates a plaintext SMTP credential in rxworkflow.properties to ENC() format on use so
+   * hand-edited values do not linger unencrypted on disk. Already-encrypted values are untouched.
+   * Failures are logged at debug level and never block sending.
+   */
+  public static synchronized void ensureSmtpCredentialEncrypted() {
+    try {
+      String raw = getProperty("SMTP_PASSWORD");
+      if (StringUtils.isBlank(raw) || PSEncryptProperties.isEncrypted(raw)) {
+        return;
+      }
+      encryptWorkflowProps();
+      log.info("Plaintext SMTP credential found in rxworkflow.properties and has been encrypted.");
+    } catch (Exception e) {
+      log.debug("Unable to auto-encrypt SMTP credential: {}", e.getMessage());
     }
   }
 

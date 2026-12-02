@@ -22,6 +22,7 @@ import com.percussion.legacy.security.deprecated.PSLegacyEncrypter;
 import com.percussion.security.PSEncryptProperties;
 import com.percussion.security.PSEncryptor;
 import com.percussion.utils.io.PathUtils;
+import com.percussion.workflow.PSWorkFlowUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.mail.EmailException;
 import org.apache.commons.mail.MultiPartEmail;
@@ -109,6 +110,7 @@ public class PSSecureMailProgram implements IPSMailProgram {
    */
   private MultiPartEmail createMultiPartEmail(IPSMailMessageContext messageContext)
       throws EmailException {
+    PSWorkFlowUtils.ensureSmtpCredentialEncrypted();
     MultiPartEmail commonsMultiPartEmail = new MultiPartEmail();
 
     boolean isTLSEnabled = false; // TLS defaults to false if not set.
