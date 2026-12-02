@@ -36,19 +36,30 @@ import org.junit.Test;
 public class PSWorkFlowUtilsMailConfigTest {
 
   private static String savedRxDeployDir;
+  private static File savedRxDir;
+  private static Properties savedWorkflowProps;
 
   @BeforeClass
   public static void pointRxDirAtTemp() throws Exception {
     savedRxDeployDir = System.getProperty(PathUtils.DEPLOY_DIR_PROP);
+    // Capture the JVM-wide cached value first: another test running earlier in the same
+    // Surefire JVM may have resolved it to its own temp dir, which would otherwise shadow
+    // the property set below.
+    savedRxDir = PathUtils.getRxDir(null);
+    savedWorkflowProps = PSWorkFlowUtils.properties;
     File tempRx = Files.createTempDirectory("rxdir-mailtest").toFile();
     tempRx.deleteOnExit();
     System.setProperty(PathUtils.DEPLOY_DIR_PROP, tempRx.getAbsolutePath());
+    // Override any cached value so this test is independent of execution order.
+    PathUtils.setRxDir(tempRx);
     File workflowDir = new File(tempRx, "rxconfig/Workflow");
     assertTrue(workflowDir.mkdirs());
   }
 
   @AfterClass
-  public static void restoreRxDirProperty() {
+  public static void restoreRxDir() {
+    PSWorkFlowUtils.properties = savedWorkflowProps;
+    PathUtils.setRxDir(savedRxDir);
     if (savedRxDeployDir == null) {
       System.clearProperty(PathUtils.DEPLOY_DIR_PROP);
     } else {
@@ -109,9 +120,7 @@ public class PSWorkFlowUtilsMailConfigTest {
   @Test
   public void plaintextCredentialIsEncryptedOnDisk() throws Exception {
     File propsFile =
-        new File(
-            System.getProperty(PathUtils.DEPLOY_DIR_PROP),
-            "rxconfig/Workflow/rxworkflow.properties");
+        new File(PathUtils.getRxDir(null), "rxconfig/Workflow/rxworkflow.properties");
     Properties props = new Properties();
     props.setProperty("SMTP_PASSWORD", "plaintext-secret");
     try (OutputStream out = new FileOutputStream(propsFile)) {
