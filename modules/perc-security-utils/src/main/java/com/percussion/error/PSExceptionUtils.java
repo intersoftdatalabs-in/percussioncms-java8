@@ -40,33 +40,18 @@ public class PSExceptionUtils {
       return "null exception";
     }
 
-    StringBuilder message = new StringBuilder();
-    message.append(locationSuffix(exception, true));
+    StringBuilder message = new StringBuilder(messageText(exception, true));
+    message.append(locationSuffix(exception));
 
     // Walk the full causal chain so SMTP (and other) root causes are visible
     // at ERROR level without requiring DEBUG. The first cause keeps the
     // legacy " Cause:" label for backward compatibility with existing logs.
+    // The shared depth counter keeps labels unique across nested next-exception chains.
     Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
     seen.add(exception);
-    appendNextExceptionChain(message, exception, seen);
-
-    Throwable cause = exception.getCause();
-    int depth = 1;
-    while (cause != null && depth <= MAX_CAUSE_DEPTH && seen.add(cause)) {
-      String label = depth == 1 ? " Cause:" : " Cause[" + depth + "]:";
-      String causeMsg = cause.getMessage();
-      if (causeMsg == null || causeMsg.equals("")) {
-        causeMsg = cause.getLocalizedMessage();
-      }
-      if (causeMsg == null || causeMsg.equals("")) {
-        causeMsg = cause.toString();
-      }
-      message.append(label).append(causeMsg);
-      message.append(locationSuffix(cause, false));
-      appendNextExceptionChain(message, cause, seen);
-      cause = cause.getCause();
-      depth++;
-    }
+    int[] causeDepth = new int[] {1};
+    appendNextExceptionChain(message, exception, seen, causeDepth);
+    appendCauseChain(message, exception.getCause(), seen, causeDepth);
     return message.toString();
   }
 
@@ -85,14 +70,14 @@ public class PSExceptionUtils {
   }
 
   /**
-   * Formats the top-level message plus class/line location suffix.
+   * Extracts the message text of an exception.
    *
    * @param exception the exception to format, never {@code null}.
    * @param preferLocalized {@code true} to prefer the localized message (top level legacy
    *     behavior), {@code false} for causes (legacy behavior used {@code getMessage()}).
-   * @return the formatted message with location suffix, never {@code null}.
+   * @return the message text, never {@code null}.
    */
-  private static String locationSuffix(Throwable exception, boolean preferLocalized) {
+  private static String messageText(Throwable exception, boolean preferLocalized) {
     String message;
     if (preferLocalized) {
       message = exception.getLocalizedMessage();
@@ -105,47 +90,95 @@ public class PSExceptionUtils {
     if (message == null || message.equals("")) {
       message = exception.toString();
     }
-    StackTraceElement[] trace = exception.getStackTrace();
-    if (trace != null && trace.length > 0) {
-      message = message + " C:" + trace[0].getClassName() + ":L:" + trace[0].getLineNumber();
-    } else {
-      message = message + " C:" + exception.getClass().getName() + ":L:?";
-    }
     return message;
   }
 
   /**
+   * Formats the class/line location suffix.
+   *
+   * @param exception the exception to format, never {@code null}.
+   * @return the location suffix (e.g. {@code " C:com.foo.Bar:L:42"}), never {@code null}.
+   */
+  private static String locationSuffix(Throwable exception) {
+    StackTraceElement[] trace = exception.getStackTrace();
+    if (trace != null && trace.length > 0) {
+      return " C:" + trace[0].getClassName() + ":L:" + trace[0].getLineNumber();
+    }
+    return " C:" + exception.getClass().getName() + ":L:?";
+  }
+
+  /**
+   * Appends the causal chain of an exception, sharing the depth counter so labels stay unique
+   * across nested next-exception chains.
+   *
+   * @param message the log line under construction, never {@code null}.
+   * @param cause the first cause to render, may be {@code null}.
+   * @param seen identity set of already-rendered throwables, never {@code null}.
+   * @param causeDepth single-element array holding the next cause depth to render, never {@code
+   *     null}.
+   */
+  private static void appendCauseChain(
+      StringBuilder message, Throwable cause, Set<Throwable> seen, int[] causeDepth) {
+    while (cause != null && causeDepth[0] <= MAX_CAUSE_DEPTH && seen.add(cause)) {
+      String label = causeDepth[0] == 1 ? " Cause:" : " Cause[" + causeDepth[0] + "]:";
+      message.append(label).append(messageText(cause, false));
+      message.append(locationSuffix(cause));
+      appendNextExceptionChain(message, cause, seen, causeDepth);
+      cause = cause.getCause();
+      causeDepth[0]++;
+    }
+  }
+
+  /**
    * Appends any {@code getNextException()} chain (e.g. {@code javax.mail.MessagingException}) via
-   * reflection so no compile-time JavaMail dependency is required.
+   * reflection so no compile-time JavaMail dependency is required. The method is re-resolved on
+   * each link so chains mixing exception types are handled, and nested causes of each link are
+   * walked.
    *
    * @param message the log line under construction, never {@code null}.
    * @param exception the exception to inspect, never {@code null}.
    * @param seen identity set of already-rendered throwables, never {@code null}.
+   * @param causeDepth shared cause-depth counter, never {@code null}.
    */
   private static void appendNextExceptionChain(
-      StringBuilder message, Throwable exception, Set<Throwable> seen) {
-    try {
-      Method nextMethod = exception.getClass().getMethod("getNextException");
-      if (!Throwable.class.isAssignableFrom(nextMethod.getReturnType())) {
+      StringBuilder message, Throwable exception, Set<Throwable> seen, int[] causeDepth) {
+    Throwable current = exception;
+    int nextDepth = 1;
+    while (nextDepth <= MAX_CAUSE_DEPTH) {
+      Method nextMethod;
+      try {
+        nextMethod = current.getClass().getMethod("getNextException");
+      } catch (NoSuchMethodException e) {
+        // Most exception types have no getNextException; nothing to append.
         return;
       }
-      Object next = nextMethod.invoke(exception);
-      int depth = 1;
-      while (next instanceof Throwable && depth <= MAX_CAUSE_DEPTH && seen.add((Throwable) next)) {
-        Throwable nextThrowable = (Throwable) next;
-        String nextMsg = nextThrowable.getMessage();
-        if (nextMsg == null || nextMsg.equals("")) {
-          nextMsg = nextThrowable.toString();
-        }
-        message.append(" NextException[").append(depth).append("]:").append(nextMsg);
-        message.append(locationSuffix(nextThrowable, false));
-        next = nextMethod.invoke(nextThrowable);
-        depth++;
+      if (!Throwable.class.isAssignableFrom(nextMethod.getReturnType())
+          || !nextMethod.getDeclaringClass().isInstance(current)) {
+        return;
       }
-    } catch (NoSuchMethodException e) {
-      // Most exception types have no getNextException; nothing to append.
-    } catch (Exception e) {
-      log.debug("Unable to extract getNextException chain: {}", e.getMessage());
+      Object nextObj;
+      try {
+        nextObj = nextMethod.invoke(current);
+      } catch (Exception e) {
+        log.debug("Unable to extract getNextException chain: {}", e.getMessage());
+        return;
+      }
+      if (!(nextObj instanceof Throwable)) {
+        return;
+      }
+      Throwable next = (Throwable) nextObj;
+      if (!seen.add(next)) {
+        return;
+      }
+      message
+          .append(" NextException[")
+          .append(nextDepth)
+          .append("]:")
+          .append(messageText(next, false));
+      message.append(locationSuffix(next));
+      appendCauseChain(message, next.getCause(), seen, causeDepth);
+      current = next;
+      nextDepth++;
     }
   }
 
