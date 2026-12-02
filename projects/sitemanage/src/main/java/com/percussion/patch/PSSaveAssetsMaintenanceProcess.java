@@ -890,8 +890,8 @@ public class PSSaveAssetsMaintenanceProcess
    */
   private void loadPages()
       throws SQLException, JsonGenerationException, JsonMappingException, IOException {
-    File logFile = new File(pagesLogFilePath);
-    File readFile = new File(pagesReadFilePath);
+    File logFile = new File(PathUtils.getRxDir(null), pagesLogFilePath);
+    File readFile = new File(PathUtils.getRxDir(null), pagesReadFilePath);
     if (readFile.exists()) {
       loadPagesFromFile(readFile);
     } else if (logFile.exists()) {

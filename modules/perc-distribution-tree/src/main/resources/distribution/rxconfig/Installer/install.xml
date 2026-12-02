@@ -149,11 +149,39 @@
         </copy>
     </target>
     <target name="clear_assets_pages_upgrade_files">
-        <!-- Flagging Pages & Assets for startup processing -->
-        <!-- This always needs to be run on upgrade to 8.0.3 -->
-        <echo>Flagging Assets and Pages for startup processing...</echo>
-        <delete file="${install.dir}/upgrade/processedlinks/Assets.json" failonerror="false"/>
-        <delete file="${install.dir}/upgrade/processedlinks/Pages.json" failonerror="false"/>
+        <!-- The save-assets/pages startup scan is a one-time migration (managed links,
+             8.0.3) plus later one-time qualification fixes (newest: #1258, first shipped
+             in 8.1.5). The process writes marker files (Assets.json/Pages.json) when it
+             completes, so only force a re-run when upgrading from a version whose markers
+             predate the current scan rules. Preserving markers on newer sources avoids a
+             full content rescan (load/checkout/save of every asset and page) on every upgrade. -->
+        <condition property="saveAssets.forceReprocess" value="true" else="false">
+            <or>
+                <not>
+                    <available file="${install.dir}/Version.properties"/>
+                </not>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=5."/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=6."/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=7."/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=8.0."/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=8.1.0"/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=8.1.1"/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=8.1.2"/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=8.1.3"/>
+                <resourcecontains resource="${install.dir}/Version.properties" substring="displayVersion=8.1.4"/>
+            </or>
+        </condition>
+        <if>
+            <istrue value="${saveAssets.forceReprocess}"/>
+            <then>
+                <echo>Flagging Assets and Pages for startup processing...</echo>
+                <delete file="${install.dir}/upgrade/processedlinks/Assets.json" failonerror="false"/>
+                <delete file="${install.dir}/upgrade/processedlinks/Pages.json" failonerror="false"/>
+            </then>
+            <else>
+                <echo>Preserving existing Assets and Pages startup processing markers, skipping forced rescan...</echo>
+            </else>
+        </if>
     </target>
     <target name="setup-logging">
         <mkdir dir="${install.dir}/rxconfig/Installer"/>
