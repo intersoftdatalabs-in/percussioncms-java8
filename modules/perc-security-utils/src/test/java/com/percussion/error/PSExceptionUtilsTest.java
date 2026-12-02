@@ -98,8 +98,8 @@ public class PSExceptionUtilsTest {
     String msg = PSExceptionUtils.getMessageForLog(outer);
     assertTrue(msg.contains(" Cause:send to server failed C:"));
     assertTrue(msg.contains("NextException[1]:handshake failed C:"));
-    // Nested causes under a next link are walked too.
-    assertTrue(msg.contains("certificate path failure"));
+    // Nested causes under a next link continue the shared depth counter.
+    assertTrue(msg.contains(" Cause[2]:certificate path failure C:"));
   }
 
   /** Next link without its own getNextException method (e.g. a plain connect failure). */

@@ -28,19 +28,32 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.Properties;
 import org.apache.commons.lang3.StringUtils;
+import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 /** Unit tests for the report-mail sender resolution and credential handling (issue #478). */
 public class PSWorkFlowUtilsMailConfigTest {
 
+  private static String savedRxDeployDir;
+
   @BeforeClass
   public static void pointRxDirAtTemp() throws Exception {
+    savedRxDeployDir = System.getProperty(PathUtils.DEPLOY_DIR_PROP);
     File tempRx = Files.createTempDirectory("rxdir-mailtest").toFile();
     tempRx.deleteOnExit();
     System.setProperty(PathUtils.DEPLOY_DIR_PROP, tempRx.getAbsolutePath());
     File workflowDir = new File(tempRx, "rxconfig/Workflow");
     assertTrue(workflowDir.mkdirs());
+  }
+
+  @AfterClass
+  public static void restoreRxDirProperty() {
+    if (savedRxDeployDir == null) {
+      System.clearProperty(PathUtils.DEPLOY_DIR_PROP);
+    } else {
+      System.setProperty(PathUtils.DEPLOY_DIR_PROP, savedRxDeployDir);
+    }
   }
 
   @Test

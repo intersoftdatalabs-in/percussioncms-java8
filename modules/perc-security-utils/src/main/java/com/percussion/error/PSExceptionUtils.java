@@ -120,12 +120,12 @@ public class PSExceptionUtils {
   private static void appendCauseChain(
       StringBuilder message, Throwable cause, Set<Throwable> seen, int[] causeDepth) {
     while (cause != null && causeDepth[0] <= MAX_CAUSE_DEPTH && seen.add(cause)) {
-      String label = causeDepth[0] == 1 ? " Cause:" : " Cause[" + causeDepth[0] + "]:";
+      int depth = causeDepth[0]++;
+      String label = depth == 1 ? " Cause:" : " Cause[" + depth + "]:";
       message.append(label).append(messageText(cause, false));
       message.append(locationSuffix(cause));
       appendNextExceptionChain(message, cause, seen, causeDepth);
       cause = cause.getCause();
-      causeDepth[0]++;
     }
   }
 
