@@ -820,6 +820,21 @@
                            match="(,|^)[^,]*CHACHA20[^,]*(,|$)" replace="" byline="true" flags="g"/>
             <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
                            match="(,|^)TLS_AES_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+            <!-- Strip weak ciphers without forward secrecy or with known-broken primitives:
+                 plain TLS_RSA_WITH_* (no ECDHE), CBC-mode, DES/3DES, RC4, MD5, NULL, EXPORT, anon.
+                 ECDHE+AES-GCM (the enforced default above) is preserved. -->
+            <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                           match="(,|^)[^,]*TLS_RSA_WITH[^,]*(,|$)" replace="" byline="true" flags="g"/>
+            <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                           match="(,|^)[^,]*TLS_RSA_WITH[^,]*(,|$)" replace="" byline="true" flags="g"/>
+            <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                           match="(,|^)[^,]*_CBC_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+            <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                           match="(,|^)[^,]*_CBC_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+            <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                           match="(,|^)[^,]*(DES|3DES|RC4|MD5|NULL|EXPORT|anon)[^,]*(,|$)" replace="" byline="true" flags="gi"/>
+            <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                           match="(,|^)[^,]*(DES|3DES|RC4|MD5|NULL|EXPORT|anon)[^,]*(,|$)" replace="" byline="true" flags="gi"/>
             <!-- Clean up any resulting double commas or leading/trailing commas in the ciphers value -->
             <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
                            match=",," replace="," byline="true"/>

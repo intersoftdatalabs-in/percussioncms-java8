@@ -110,7 +110,7 @@
                 <entry key="maxUsersAllowed" default="0"/>
                 <entry key="compressOutput" value="false"/>
                 <entry key="AUTO_MANAGE_LOCAL_PATHS" value="true"/>
-                <entry key="enabledCiphers" value="TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_RSA_WITH_AES_128_GCM_SHA256,TLS_RSA_WITH_AES_256_GCM_SHA384"/>
+                <entry key="enabledCiphers" value="TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"/>
                 <entry key="isWidgetBuilderActive" value="true"/>
                 <entry key="publishNonPageMetadata" default="true"/>
                 <entry key="requireContentSecurityPolicy" value="true" default="true"/>
@@ -171,6 +171,27 @@
                 <entry key="enableJCRTool" operation="del"/>
                 <entry key="enableLogTool" operation="del"/>
             </propertyfile>
+
+        <!-- Sanitize Jetty TLS ciphers on upgrade.
+             jetty/base/etc/installation.properties is preserved on upgrade, so a previously
+             installed weak perc.ssl.includeCiphers (e.g. TLS_RSA_WITH_*, CBC, DES, 3DES, RC4)
+             would otherwise survive. Strip known-weak tokens and collapse separators.
+             Fresh installs fall back to the hardened default in jetty/defaults/etc/perc-ssl.xml. -->
+        <echo>Sanitizing Jetty TLS ciphers (removing weak ciphers without forward secrecy)...</echo>
+        <replaceregexp file="${install.dir}/jetty/base/etc/installation.properties"
+                       match="(,|^)[^,]*TLS_RSA_WITH[^,]*(,|$)" replace="" byline="true" flags="g"/>
+        <replaceregexp file="${install.dir}/jetty/base/etc/installation.properties"
+                       match="(,|^)[^,]*_CBC_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+        <replaceregexp file="${install.dir}/jetty/base/etc/installation.properties"
+                       match="(,|^)[^,]*(DES|3DES|RC4|MD5|NULL|EXPORT|anon)[^,]*(,|$)" replace="" byline="true" flags="gi"/>
+        <replaceregexp file="${install.dir}/jetty/base/etc/installation.properties"
+                       match="(,|^)[^,]*CHACHA20[^,]*(,|$)" replace="" byline="true" flags="g"/>
+        <replaceregexp file="${install.dir}/jetty/base/etc/installation.properties"
+                       match="(,|^)TLS_AES_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+        <replaceregexp file="${install.dir}/jetty/base/etc/installation.properties"
+                       match=",," replace="," byline="true"/>
+        <replaceregexp file="${install.dir}/jetty/base/etc/installation.properties"
+                       match="=," replace="=" byline="true"/>
 
         <echo>Updating Navigation.properties file...</echo>
 
