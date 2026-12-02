@@ -48,12 +48,10 @@ public class PSTlsSocketFactory {
   private final SSLContext context;
   private final String[] enabledCiphers;
   private static final String[] DEFAULT_CIPHERS = {
+    "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
     "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
     "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
-    "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
-    "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
-    "TLS_RSA_WITH_AES_128_GCM_SHA256",
-    "TLS_RSA_WITH_AES_256_GCM_SHA384"
+    "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
   };
 
   public PSTlsSocketFactory(String ciphers)

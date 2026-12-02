@@ -53,12 +53,12 @@ public class PSCiphers {
       throw new IllegalArgumentException("Error getting cipher list ", ex);
     }
 
-    modern_ciphers.add("TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384");
-    modern_ciphers.add("TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384");
     modern_ciphers.add("TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256");
     modern_ciphers.add("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256");
-    intermediate_ciphers.add("TLS_RSA_WITH_AES_128_GCM_SHA256");
-    intermediate_ciphers.add("TLS_RSA_WITH_AES_256_GCM_SHA384");
+    modern_ciphers.add("TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384");
+    modern_ciphers.add("TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384");
+    // TLS_RSA_WITH_* (no forward secrecy) intentionally excluded as weak.
+    // intermediate_ciphers left empty so getIntermediateCiphers() == getModernCiphers().
 
     modern_combined_ciphers = new ArrayList<String>(modern_ciphers);
     modern_combined_ciphers.retainAll(system_ciphers);
