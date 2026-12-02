@@ -135,10 +135,12 @@ public class PSWidgetPackageBuilder {
           IPSWidgetFileTransformer xform = getFileTransformer(file);
           if (xform != null) {
             file = xform.transformPath(file, packageSpec);
-            // Re-validate after the transformer may have re-mapped the path.
-            file = com.percussion.security.io.ZipSlipGuard.safeDestFile(rootDir, file.getPath());
+            if (file == null) {
+              throw new SecurityException("zip slip: " + resolvePath);
+            }
           }
 
+          // Validate that both direct and transformer-remapped paths stay strictly within rootDir.
           String destCanon = file.getCanonicalPath();
           String rootCanon = rootDir.getCanonicalPath();
           if (!destCanon.equals(rootCanon) && !destCanon.startsWith(rootCanon + File.separator)) {
