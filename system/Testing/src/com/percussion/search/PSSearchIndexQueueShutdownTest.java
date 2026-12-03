@@ -31,6 +31,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -165,6 +167,8 @@ public class PSSearchIndexQueueShutdownTest {
   public void shutdownKeepsShutdownAssertedIfInterruptedWhileWorkerAlive() throws Exception {
     final CountDownLatch workerEnteredWait = new CountDownLatch(1);
     final CountDownLatch allowWorkerExit = new CountDownLatch(1);
+    final AtomicBoolean deleteAllCalled = new AtomicBoolean(false);
+    final AtomicInteger statusChanges = new AtomicInteger(0);
 
     IPSSearchIndexQueue blockingQueue =
         new IPSSearchIndexQueue() {
@@ -188,7 +192,9 @@ public class PSSearchIndexQueueShutdownTest {
           public void deleteTypeIdItems(long id) {}
 
           @Override
-          public void deleteAllItems() {}
+          public void deleteAllItems() {
+            deleteAllCalled.set(true);
+          }
 
           @Override
           public int getEventCount() {
@@ -231,7 +237,11 @@ public class PSSearchIndexQueueShutdownTest {
               PSNotificationEvent.EventType type, IPSNotificationListener listener) {}
 
           @Override
-          public void notifyEvent(PSNotificationEvent event) {}
+          public void notifyEvent(PSNotificationEvent event) {
+            if (event != null && event.getType() == PSNotificationEvent.EventType.SEARCH_INDEX_STATUS_CHANGE) {
+              statusChanges.incrementAndGet();
+            }
+          }
         };
 
     PSSearchIndexEventQueue queue = new PSSearchIndexEventQueue(blockingQueue, noopNotifications);
@@ -259,10 +269,24 @@ public class PSSearchIndexQueueShutdownTest {
     }
     assertTrue("Expected start() to fail while worker is still alive", restartRejected);
 
-    // Release the worker and verify it clears status to Stopped when it exits
+    boolean clearRejected = false;
+    try {
+      queue.clearQueues();
+    } catch (IllegalStateException expected) {
+      clearRejected = true;
+    }
+    assertTrue("Expected clearQueues() to fail while worker is still alive", clearRejected);
+    assertFalse(
+        "Expected deleteAllItems() not to be called when shutdown is incomplete",
+        deleteAllCalled.get());
+
+    int statusChangesBeforeExit = statusChanges.get();
+
+    // Release the worker and verify it clears status to Stopped and publishes final status
     allowWorkerExit.countDown();
     long deadline = System.currentTimeMillis() + 5000L;
-    while (!"Stopped".equals(queue.getStatus()) && System.currentTimeMillis() < deadline) {
+    while ((!"Stopped".equals(queue.getStatus()) || statusChanges.get() <= statusChangesBeforeExit)
+        && System.currentTimeMillis() < deadline) {
       Thread.sleep(20L);
     }
     assertTrue(
@@ -271,6 +295,9 @@ public class PSSearchIndexQueueShutdownTest {
             + ", threads="
             + dumpFtsThreads(),
         "Stopped".equals(queue.getStatus()));
+    assertTrue(
+        "Expected SEARCH_INDEX_STATUS_CHANGE to be published on worker exit",
+        statusChanges.get() > statusChangesBeforeExit);
   }
 
   private static String dumpFtsThreads() {

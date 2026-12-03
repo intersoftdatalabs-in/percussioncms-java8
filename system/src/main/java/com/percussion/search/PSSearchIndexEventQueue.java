@@ -195,10 +195,10 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
           new Thread(QUEUE_THREAD_NAME) {
             @Override
             public void run() {
-              if (m_useServerThreadRequest) {
-                PSThreadRequestUtils.initServerThreadRequest();
-              }
               try {
+                if (m_useServerThreadRequest) {
+                  PSThreadRequestUtils.initServerThreadRequest();
+                }
                 while (!m_shutdown) {
 
                   PSRequest request = null;
@@ -219,12 +219,14 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
                     // the queue thread and leave m_run = true.
                     log.error(
                         "Transient error in search index queue loop; retrying after backoff", e);
-                    if (!m_shutdown) {
-                      try {
-                        Thread.sleep(5000L);
-                      } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        break;
+                    synchronized (m_runMonitor) {
+                      if (!m_shutdown) {
+                        try {
+                          m_runMonitor.wait(5000L);
+                        } catch (InterruptedException ie) {
+                          Thread.currentThread().interrupt();
+                          break;
+                        }
                       }
                     }
                   } finally {
@@ -238,11 +240,12 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
                   resetRequestInfo();
                 }
 
-                // Always clear m_run and m_shutdown and notify shutdown() when the worker exits.
+                // Always clear m_run and m_shutdown, notify waiters, and publish final status.
                 synchronized (m_runMonitor) {
                   m_run = false;
                   m_shutdown = false;
                   m_runMonitor.notifyAll();
+                  notifyStatusChange();
                 }
               }
             }
@@ -284,11 +287,6 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
       m_shutdown = true;
       m_queueService.shutdown();
 
-      Thread qt = m_queueThread;
-      if (qt != null) {
-        qt.interrupt();
-      }
-
       notifyStatusChange();
     }
 
@@ -296,6 +294,8 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
 
     // now wait for queue processing thread to finish any current work (bounded)
     synchronized (m_runMonitor) {
+      // Wake any idle pause/backoff wait without interrupting in-flight Lucene/file I/O.
+      m_runMonitor.notifyAll();
       long deadline = System.currentTimeMillis() + 30_000L;
       while (m_run && m_queueThread != null && m_queueThread.isAlive()) {
         long remaining = deadline - System.currentTimeMillis();
@@ -313,9 +313,11 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
 
       boolean workerStopped = (m_queueThread == null || !m_queueThread.isAlive());
       if (workerStopped) {
-        m_run = false;
-        m_shutdown = false;
-        notifyStatusChange();
+        if (m_run || m_shutdown) {
+          m_run = false;
+          m_shutdown = false;
+          notifyStatusChange();
+        }
       } else {
         log.error(
             "Search index queue worker thread is still alive after shutdown wait; "
@@ -1260,8 +1262,10 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
    */
   private List<PSSearchIndexQueueItem> getNextEventSet(long timeOut) throws InterruptedException {
     while (!m_shutdown) {
-      while (m_pausedCount.get() > 0 && !m_shutdown) {
-        Thread.sleep(2000);
+      synchronized (m_runMonitor) {
+        while (m_pausedCount.get() > 0 && !m_shutdown) {
+          m_runMonitor.wait(2000L);
+        }
       }
       if (m_processingEvents.isEmpty()) {
         m_processingEvents = getPersistedEventsByIds();
@@ -1441,9 +1445,19 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
    * Clears all in memory events and repository events. Shuts down the queue first that clears all
    * in memory events. Then deletes all repository events. Restarts the queue.
    */
+  private boolean isWorkerStopped() {
+    synchronized (m_runMonitor) {
+      return !m_run && !m_shutdown && (m_queueThread == null || !m_queueThread.isAlive());
+    }
+  }
+
   public void clearQueues() {
+    shutdown();
+    if (!isWorkerStopped()) {
+      throw new IllegalStateException(
+          "Cannot clear search index queue because the worker thread did not stop");
+    }
     try {
-      shutdown();
       m_queueService.deleteAllItems();
       getNotificationService()
           .notifyEvent(new PSNotificationEvent(EventType.SEARCH_INDEX_ITEM_PROCESSED, -1));
