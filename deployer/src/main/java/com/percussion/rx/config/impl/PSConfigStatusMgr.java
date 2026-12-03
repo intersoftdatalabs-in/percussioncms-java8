@@ -123,8 +123,8 @@ public class PSConfigStatusMgr implements IPSConfigStatusMgr {
     Root<PSConfigStatus> critRoot = criteria.from(PSConfigStatus.class);
     criteria.where(
         builder.like(builder.lower(critRoot.get("configName")), nameFilter.toLowerCase()));
-    criteria.orderBy(builder.asc(critRoot.get("configName")));
-    criteria.orderBy(builder.desc(critRoot.get("dateApplied")));
+    criteria.orderBy(
+        builder.asc(critRoot.get("configName")), builder.desc(critRoot.get("dateApplied")));
     cfgStatusList = entityManager.createQuery(criteria).getResultList();
 
     return cfgStatusList;
@@ -178,8 +178,8 @@ public class PSConfigStatusMgr implements IPSConfigStatusMgr {
     Root<PSConfigStatus> critRoot = criteria.from(PSConfigStatus.class);
     criteria.where(
         builder.like(builder.lower(critRoot.get("configName")), nameFilter.toLowerCase()));
-    criteria.orderBy(builder.asc(critRoot.get("configName")));
-    criteria.orderBy(builder.asc(critRoot.get("dateApplied")));
+    criteria.orderBy(
+        builder.asc(critRoot.get("configName")), builder.asc(critRoot.get("dateApplied")));
     entityManager.createQuery(criteria).getResultList().forEach(sess::delete);
   }
 
@@ -196,11 +196,12 @@ public class PSConfigStatusMgr implements IPSConfigStatusMgr {
     CriteriaBuilder builder = session.getCriteriaBuilder();
     CriteriaQuery<PSConfigStatus> criteria = builder.createQuery(PSConfigStatus.class);
     Root<PSConfigStatus> critRoot = criteria.from(PSConfigStatus.class);
-    criteria.where(builder.equal(critRoot.get("configName"), configName));
-    criteria.where(builder.equal(critRoot.get("status"), PSConfigStatus.ConfigStatus.SUCCESS));
+    criteria.where(
+        builder.and(
+            builder.equal(critRoot.get("configName"), configName),
+            builder.equal(critRoot.get("status"), PSConfigStatus.ConfigStatus.SUCCESS)));
     criteria.orderBy(builder.desc(critRoot.get("dateApplied")));
-    entityManager.createQuery(criteria).setMaxResults(1);
-    cfgList = entityManager.createQuery(criteria).getResultList();
+    cfgList = entityManager.createQuery(criteria).setMaxResults(1).getResultList();
 
     return cfgList.size() == 0 ? null : cfgList.get(0);
   }

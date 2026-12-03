@@ -141,7 +141,7 @@ public class PSSystemService
          CriteriaBuilder builder = session.getCriteriaBuilder();
          CriteriaQuery<PSSharedProperty> criteria = builder.createQuery(PSSharedProperty.class);
          Root<PSSharedProperty> critRoot = criteria.from(PSSharedProperty.class);
-         criteria.where(builder.equal(critRoot.get("name"), name));
+         criteria.where(builder.like(critRoot.get("name"), name));
          criteria.orderBy(builder.asc(critRoot.get("name")));
 
          Set<PSSharedProperty> properties = new HashSet<>(entityManager.createQuery(criteria).getResultList());
