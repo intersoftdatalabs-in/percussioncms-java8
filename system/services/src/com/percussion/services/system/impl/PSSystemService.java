@@ -768,11 +768,13 @@ public class PSSystemService
          CriteriaBuilder builder = session.getCriteriaBuilder();
          CriteriaQuery<PSContentStatusHistory> criteria = builder.createQuery(PSContentStatusHistory.class);
          Root<PSContentStatusHistory> critRoot = criteria.from(PSContentStatusHistory.class);
-         criteria.where(builder.equal(critRoot.get("contentId"), lguid.getContentId()));
-         criteria.where(builder.equal(critRoot.get("transitionLabel"), "CheckOut"));
+         criteria.where(
+             builder.and(
+                 builder.equal(critRoot.get("contentId"), lguid.getContentId()),
+                 builder.equal(critRoot.get("transitionLabel"), "CheckOut")));
          criteria.orderBy(builder.desc(critRoot.get("id")));
-         entityManager.createQuery(criteria).setMaxResults(1);
-         List<PSContentStatusHistory> results = entityManager.createQuery(criteria).getResultList();
+         List<PSContentStatusHistory> results =
+             entityManager.createQuery(criteria).setMaxResults(1).getResultList();
 
          return results.isEmpty() ? null : results.get(0);
 

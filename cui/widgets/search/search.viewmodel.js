@@ -187,12 +187,15 @@ define(['knockout', 'pubsub'], function(ko,PubSub) {
                     folderPath += self.site().name;
                 }
             }
-            var searchCriteriaObj = {"SearchCriteria":{"query":self.keyword(),"folderPath":folderPath, "sortColumn":"sys_title","sortOrder":"asc","formatId":-1}};
+            var keyword = String(self.keyword() || "").trim();
+            var fileName = String(self.fileName() || "").trim();
+            var lastModified = String(self.lastModified() || "").trim();
+            var searchCriteriaObj = {"SearchCriteria":{"query":keyword,"folderPath":folderPath, "sortColumn":"sys_title","sortOrder":"asc","formatId":-1}};
             var searchFields = [];
-            if (self.fileName() !== "")
-                searchFields.push({"key": "sys_title", "value" : self.fileName()});        
-            if (self.lastModified() !== "")
-                searchFields.push({"key": "sys_contentlastmodifier", "value" : self.lastModified()});        
+            if (fileName !== "")
+                searchFields.push({"key": "sys_title", "value" : fileName});
+            if (lastModified !== "")
+                searchFields.push({"key": "sys_contentlastmodifier", "value" : lastModified});
             if (self.workflow())
                 searchFields.push({"key": "sys_workflowid", "value" : self.workflow().id});
             if (self.status())
@@ -211,9 +214,19 @@ define(['knockout', 'pubsub'], function(ko,PubSub) {
             }
             searchCriteriaObj.SearchCriteria.searchFields = searchFieldsMap;
             return searchCriteriaObj;
-        }       
+        }
         function validFields(){
-            self.invalidSearch(!self.keyword() && !self.fileName() && !self.lastModified() && !self.workflow() && !self.status() && !self.template() && !self.assetType() && !self.site());
+            var type = self.selectedTypeFilter();
+            var hasTypeSpecificFilter =
+                (type === "Pages" && (Boolean(self.site()) || Boolean(self.template()))) ||
+                (type === "Assets" && Boolean(self.assetType()));
+            self.invalidSearch(
+                !String(self.keyword() || "").trim() &&
+                !String(self.fileName() || "").trim() &&
+                !String(self.lastModified() || "").trim() &&
+                !self.workflow() &&
+                !self.status() &&
+                !hasTypeSpecificFilter);
             return !self.invalidSearch();
         }
         

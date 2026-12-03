@@ -9,7 +9,7 @@
             Keyword:
         </div>
         <div id="keyword-input" class="search-input">
-            <input data-bind="value: keyword" type="text" name="keyword" class="styled-input">
+            <input data-bind="value: keyword, valueUpdate: 'afterkeydown'" type="text" name="keyword" class="styled-input">
             </input>
         </div>
     </div>
@@ -19,7 +19,7 @@
                 File Name:
             </div>
             <div id="file-name-input" class="search-input">
-                <input data-bind="value: fileName" type="text" name="filename" class="styled-input">
+                <input data-bind="value: fileName, valueUpdate: 'afterkeydown'" type="text" name="filename" class="styled-input">
                 </input>
             </div>
         </div>
@@ -28,7 +28,7 @@
                 Last Modified by:
             </div>
             <div id="last-modified-input" class="search-input">
-                <input data-bind="value: lastModified" type="text" name="lastmodified" class="styled-input">
+                <input data-bind="value: lastModified, valueUpdate: 'afterkeydown'" type="text" name="lastmodified" class="styled-input">
                 </input>
             </div>
         </div>
