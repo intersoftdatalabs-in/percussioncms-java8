@@ -244,10 +244,11 @@ cmdline_matches_install()
   if printf '%s\n' "$args" | grep -Fxq -- "-Djetty.base=${base}"; then
     return 0
   fi
-  if printf '%s\n' "$args" | grep -Fxq -- "-Drxdeploydir=${rx_dir}"; then
+  if printf '%s\n' "$args" | grep -Fxq -- "-Djetty_perc_defaults=${defaults_dir}"; then
     return 0
   fi
-  if printf '%s\n' "$args" | grep -Fxq -- "-Djetty_perc_defaults=${defaults_dir}"; then
+  if printf '%s\n' "$args" | grep -Fxq -- "-Drxdeploydir=${rx_dir}" && \
+     printf '%s\n' "$args" | grep -Fq -- "jetty"; then
     return 0
   fi
   return 1

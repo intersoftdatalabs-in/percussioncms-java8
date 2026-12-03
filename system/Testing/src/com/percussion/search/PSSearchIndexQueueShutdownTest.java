@@ -161,6 +161,131 @@ public class PSSearchIndexQueueShutdownTest {
     assertTrue("Expected queue status to be Stopped", "Stopped".equals(queue.getStatus()));
   }
 
+  @Test(timeout = 10000L)
+  public void shutdownKeepsShutdownAssertedIfInterruptedWhileWorkerAlive() throws Exception {
+    final CountDownLatch workerEnteredWait = new CountDownLatch(1);
+    final CountDownLatch allowWorkerExit = new CountDownLatch(1);
+
+    IPSSearchIndexQueue blockingQueue =
+        new IPSSearchIndexQueue() {
+          @Override
+          public List<PSSearchIndexQueueItem> loadItems(int count) {
+            return Collections.emptyList();
+          }
+
+          @Override
+          public int saveItem(PSSearchIndexQueueItem item) {
+            return 0;
+          }
+
+          @Override
+          public void deleteItems(Collection<Integer> queueIds) {}
+
+          @Override
+          public void deleteIdItems(int id) {}
+
+          @Override
+          public void deleteTypeIdItems(long id) {}
+
+          @Override
+          public void deleteAllItems() {}
+
+          @Override
+          public int getEventCount() {
+            return 0;
+          }
+
+          @Override
+          public void pollNow() {}
+
+          @Override
+          public void waitForPoll(long timeout) {
+            workerEnteredWait.countDown();
+            // Simulate a worker stuck in non-interruptible work until released
+            while (allowWorkerExit.getCount() > 0) {
+              try {
+                allowWorkerExit.await();
+              } catch (InterruptedException ignored) {
+                // Keep blocking until test releases latch
+              }
+            }
+          }
+
+          @Override
+          public void shutdown() {}
+
+          @Override
+          public boolean isShutdown() {
+            return false;
+          }
+        };
+
+    IPSNotificationService noopNotifications =
+        new IPSNotificationService() {
+          @Override
+          public void addListener(
+              PSNotificationEvent.EventType type, IPSNotificationListener listener) {}
+
+          @Override
+          public void removeListener(
+              PSNotificationEvent.EventType type, IPSNotificationListener listener) {}
+
+          @Override
+          public void notifyEvent(PSNotificationEvent event) {}
+        };
+
+    PSSearchIndexEventQueue queue = new PSSearchIndexEventQueue(blockingQueue, noopNotifications);
+    queue.start();
+    assertTrue(
+        "Expected worker to enter waitForPoll", workerEnteredWait.await(5L, TimeUnit.SECONDS));
+
+    // Interrupt the caller of shutdown() while the worker thread is still alive
+    Thread.currentThread().interrupt();
+    try {
+      queue.shutdown();
+    } finally {
+      Thread.interrupted(); // clear interrupt flag for subsequent assertions
+    }
+
+    assertTrue(
+        "Expected status to remain Shutting down while worker is still alive",
+        "Shutting down".equals(queue.getStatus()));
+
+    boolean restartRejected = false;
+    try {
+      queue.start();
+    } catch (IllegalStateException expected) {
+      restartRejected = true;
+    }
+    assertTrue("Expected start() to fail while worker is still alive", restartRejected);
+
+    // Release the worker and verify it clears status to Stopped when it exits
+    allowWorkerExit.countDown();
+    long deadline = System.currentTimeMillis() + 5000L;
+    while (!"Stopped".equals(queue.getStatus()) && System.currentTimeMillis() < deadline) {
+      Thread.sleep(20L);
+    }
+    assertTrue(
+        "Expected status to become Stopped after worker exits, but was: "
+            + queue.getStatus()
+            + ", threads="
+            + dumpFtsThreads(),
+        "Stopped".equals(queue.getStatus()));
+  }
+
+  private static String dumpFtsThreads() {
+    StringBuilder sb = new StringBuilder();
+    for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+      if (e.getKey().getName().contains("FTSIndexQueue")) {
+        sb.append(e.getKey().getState()).append(":");
+        for (StackTraceElement ste : e.getValue()) {
+          sb.append(ste).append(";");
+        }
+      }
+    }
+    return sb.toString();
+  }
+
   private static Method findMethodByName(Class<?> clazz, String name) {
     for (Method m : clazz.getDeclaredMethods()) {
       if (m.getName().equals(name)) {

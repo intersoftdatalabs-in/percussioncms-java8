@@ -184,9 +184,10 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
   public void start() {
 
     synchronized (m_runMonitor) {
-      if (m_run) throw new IllegalStateException("Index queue is already running");
-
       if (m_shutdown) throw new IllegalStateException("Index queue is shutting down");
+
+      if (m_run || (m_queueThread != null && m_queueThread.isAlive()))
+        throw new IllegalStateException("Index queue is already running");
 
       PSConsole.printMsg(QUEUE_THREAD_NAME, "Initializing index queue");
 
@@ -237,9 +238,10 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
                   resetRequestInfo();
                 }
 
-                // Always clear m_run and notify shutdown() even on unexpected Errors/Exceptions.
+                // Always clear m_run and m_shutdown and notify shutdown() when the worker exits.
                 synchronized (m_runMonitor) {
                   m_run = false;
+                  m_shutdown = false;
                   m_runMonitor.notifyAll();
                 }
               }
@@ -298,8 +300,7 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
       while (m_run && m_queueThread != null && m_queueThread.isAlive()) {
         long remaining = deadline - System.currentTimeMillis();
         if (remaining <= 0) {
-          log.warn("Timed out waiting for search index queue thread to stop; continuing shutdown");
-          m_run = false;
+          log.warn("Timed out waiting for search index queue thread to stop");
           break;
         }
         try {
@@ -310,9 +311,16 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
         }
       }
 
-      m_run = false;
-      m_shutdown = false;
-      notifyStatusChange();
+      boolean workerStopped = (m_queueThread == null || !m_queueThread.isAlive());
+      if (workerStopped) {
+        m_run = false;
+        m_shutdown = false;
+        notifyStatusChange();
+      } else {
+        log.error(
+            "Search index queue worker thread is still alive after shutdown wait; "
+                + "keeping shutdown asserted until it exits");
+      }
     }
   }
 
@@ -833,7 +841,7 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
         deletePersistedEvents(queueIdList);
       }
       checkAndTouchDirectoryIndex(contentTypeId);
-    } else {
+    } else if (!m_shutdown) {
 
       // If we have checked no items still in queue after timeout then do an
       // indexer optimize and try again.
