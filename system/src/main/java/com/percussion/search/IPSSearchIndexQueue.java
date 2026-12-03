@@ -100,6 +100,9 @@ public interface IPSSearchIndexQueue {
 
   public void shutdown();
 
+  /** Resets the shutdown state when the search index queue is restarted. */
+  default void resetShutdown() {}
+
   public boolean isShutdown();
 
   public void pollNow();

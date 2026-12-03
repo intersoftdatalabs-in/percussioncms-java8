@@ -174,7 +174,7 @@ echo in uninstall
     mkdir -p ${JETTY_RUN}
     chown -R "${RX_USER}:${RX_GROUP}" "/var/run/rxjetty/${SERVICE_NAME}"
     chown -R "${RX_USER}:${RX_GROUP}" "${JETTY_RUN}"
-    chmod -R ugo+rw /var/run/rxjetty/${SERVICE_NAME}
+    chmod 755 "/var/run/rxjetty/${SERVICE_NAME}"
 
     echo "copying startup script ${JETTY_DEFAULTS}/bin/jetty.sh /etc/init.d/${SERVICE_NAME}"
 
@@ -205,7 +205,7 @@ echo in uninstall
     WAIT_FOR_DB_INTERVAL=2
 	  mkdir -p ${JETTY_RUN}
     chown -R "${RX_USER}:${RX_GROUP}" "/var/run/rxjetty/${SERVICE_NAME}"
-    chmod -R ugo+rw /var/run/rxjetty/${SERVICE_NAME}
+    chmod 755 "/var/run/rxjetty/${SERVICE_NAME}"
 EOF
 
     echo "configuration for service ${SERVICE_NAME} in /etc/init.d/${SERVICE_NAME} must reinstall or update if paths change"

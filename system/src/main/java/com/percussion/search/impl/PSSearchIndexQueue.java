@@ -49,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @author BillLanglais
  */
-@Transactional
 public class PSSearchIndexQueue implements IPSSearchIndexQueue {
   private static final int MAX_DELAY = 120000;
 
@@ -62,6 +61,7 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
   }
 
   // see base class method for details
+  @Transactional(readOnly = true)
   @SuppressWarnings("unchecked")
   public List<PSSearchIndexQueueItem> loadItems(int count) {
     Date maxDelayDate = new Date(new Date().getTime() - MAX_DELAY);
@@ -261,6 +261,7 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
   }
 
   // see base class method for details
+  @Transactional(readOnly = true)
   public int getEventCount() {
     int queueCount = 0;
     Session sess = getSession();
@@ -326,21 +327,34 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
   public void waitForPoll(long timeout) throws InterruptedException {
     // Only gets called when database returning no items. Will wait to pick up
     // recent items
-    // Or will wait util a new event is added. Sleep is called so recent item
-    // will be available to queue when requested.
+    // Or will wait util a new event is added. Wait on pollMonitor so shutdown
+    // wakes immediately even if shutdown() ran before waitForPoll() was entered.
+    if (shutdown) {
+      return;
+    }
 
     long currPollTime = nextPollTime.getTime();
     long diff = currPollTime - System.currentTimeMillis();
 
     if (diff > 0) {
       m_logger.debug("Waiting " + diff + "ms for delayed items");
-      Thread.sleep(diff);
+      synchronized (pollMonitor) {
+        if (shutdown) {
+          return;
+        }
+        pollMonitor.wait(diff);
+      }
     } else {
       // No items updated in delay period so don't do anything until we
       // get an update.
       boolean skipWait = false;
       synchronized (pollMonitor) {
-        pollMonitor.wait(timeout);
+        if (shutdown) {
+          return;
+        }
+        if (!skipPollWait) {
+          pollMonitor.wait(timeout);
+        }
         // An item may have been added to queue, now wait for delay period
         currPollTime = nextPollTime.getTime();
         skipWait = skipPollWait;
@@ -351,7 +365,12 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
       diff = currPollTime - System.currentTimeMillis();
       if (diff > 0) {
         m_logger.debug("Waiting " + diff + "ms for delayed items after new events");
-        Thread.sleep(diff);
+        synchronized (pollMonitor) {
+          if (shutdown) {
+            return;
+          }
+          pollMonitor.wait(diff);
+        }
       }
     }
   }
@@ -369,12 +388,19 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
 
   public void shutdown() {
     synchronized (pollMonitor) {
-      pollMonitor.notifyAll();
       shutdown = true;
+      pollMonitor.notifyAll();
     }
   }
 
-  private boolean shutdown = false;
+  @Override
+  public void resetShutdown() {
+    synchronized (pollMonitor) {
+      shutdown = false;
+    }
+  }
+
+  private volatile boolean shutdown = false;
 
   private static volatile Date nextPollTime = new Date();
 
