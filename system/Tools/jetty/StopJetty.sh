@@ -25,20 +25,102 @@ function check_pid {
 	fi
 }
 
-#  Find running Jetty process by matching JETTY_BASE path
-function find_running_jetty {
-	# Look for java processes with jetty.base matching this installation
-	while IFS= read -r pid; do
-		if [ -f "/proc/$pid/cmdline" ]; then
-			cmdline=$(cat /proc/$pid/cmdline 2>/dev/null | tr '\0' ' ')
-			# Check if this is a Jetty process with matching base directory
-			if [[ "$cmdline" == *"jetty"* ]] && [[ "$cmdline" == *"-Djetty.base=${JETTY_BASE}"* ]]; then
-				PID=$pid
-				echo "Found running Jetty process with PID ${PID} (no PID file)"
-				return
-			fi
+#  Check if a PID's /proc/<pid>/cmdline belongs to a Java/Jetty process for this install
+function cmdline_matches_install {
+	local pid="$1"
+	local args exe
+	[ -r "/proc/${pid}/cmdline" ] || return 1
+	args=$(tr '\0' '\n' < "/proc/${pid}/cmdline" 2>/dev/null) || return 1
+	[ -n "$args" ] || return 1
+	exe=$(printf '%s\n' "$args" | head -n 1)
+	case "$exe" in
+		*java*) ;;
+		*) return 1 ;;
+	esac
+	if printf '%s\n' "$args" | grep -Fxq -- "-Djetty.base=${JETTY_BASE}"; then
+		return 0
+	fi
+	if printf '%s\n' "$args" | grep -Fxq -- "-Drxdeploydir=${rxDir}"; then
+		return 0
+	fi
+	if printf '%s\n' "$args" | grep -Fxq -- "-Djetty_perc_defaults=${DIR}/defaults"; then
+		return 0
+	fi
+	return 1
+}
+
+#  Find all running Jetty PIDs for this install (forked --exec server JVMs first,
+#  then start.jar launcher PIDs).
+function find_all_jetty_pids {
+	local p child_pid
+	local -a server_pids=()
+	local -a launcher_pids=()
+	local -A seen=()
+
+	_record_pid() {
+		local cand="$1"
+		[ -n "$cand" ] && [ -z "${seen[$cand]+x}" ] || return 0
+		ps -p "$cand" >/dev/null 2>&1 || return 0
+		seen[$cand]=1
+		if [ -r "/proc/${cand}/cmdline" ] && tr '\0' '\n' < "/proc/${cand}/cmdline" 2>/dev/null | grep -Fq -- "start.jar"; then
+			launcher_pids+=("$cand")
+		else
+			server_pids+=("$cand")
 		fi
-	done < <(pgrep -f "java.*jetty")
+	}
+
+	if [ "${PID}" -gt 0 ] && cmdline_matches_install "${PID}"; then
+		for child_pid in $(pgrep -P "${PID}" 2>/dev/null); do
+			if cmdline_matches_install "$child_pid"; then
+				_record_pid "$child_pid"
+			fi
+		done
+		_record_pid "${PID}"
+	fi
+
+	for proc_dir in /proc/[0-9]*; do
+		p="${proc_dir##*/}"
+		if cmdline_matches_install "$p"; then
+			_record_pid "$p"
+		fi
+	done
+
+	for p in "${server_pids[@]}" "${launcher_pids[@]}"; do
+		echo "$p"
+	done
+}
+
+#  Stop a single PID with SIGTERM, escalating to SIGKILL after STOP_TIMEOUT (default 60s)
+function stop_pid {
+	local target_pid="$1"
+	local timeout="${STOP_TIMEOUT:-60}"
+	local counter=0
+
+	ps -p "${target_pid}" >/dev/null 2>&1 || return 0
+	echo "Stopping Jetty process PID ${target_pid}..."
+	kill -TERM "${target_pid}" 2>/dev/null || true
+
+	while [ "$counter" -lt "$timeout" ]; do
+		if ! ps -p "${target_pid}" >/dev/null 2>&1; then
+			return 0
+		fi
+		sleep 1
+		counter=$((counter + 1))
+		if [ $((counter % 5)) -eq 0 ]; then
+			echo "Waiting for Jetty PID ${target_pid} to stop... (${counter}s)"
+		fi
+	done
+
+	if ps -p "${target_pid}" >/dev/null 2>&1; then
+		echo "Jetty PID ${target_pid} did not stop gracefully, forcing shutdown..."
+		kill -KILL "${target_pid}" 2>/dev/null || true
+		sleep 2
+		if ps -p "${target_pid}" >/dev/null 2>&1; then
+			echo "ERROR: Failed to stop Jetty process ${target_pid}"
+			return 1
+		fi
+	fi
+	return 0
 }
 
 ##  Checking User and change to correct user if running under root or sudo
@@ -78,51 +160,32 @@ if [ ! -z $currentService ]; then
 	echo "This instance is installed as service ${currentService}"
 fi
 
-# If no PID found from PID files, search for running process
-if [ ${PID} -eq 0 ]; then
-	find_running_jetty
-fi
+mapfile -t ALL_PIDS < <(find_all_jetty_pids)
 
-if [ ${PID} -eq 0 ]; then
+if [ ${#ALL_PIDS[@]} -eq 0 ]; then
 	echo "Jetty is not running"
+	rm -f "${PID_FILE}"
 	exit 0
 fi
 
-echo "Stopping Jetty with PID ${PID}..."
-
-# Try graceful shutdown first
-kill -TERM ${PID} 2>/dev/null
-
-# Wait up to 30 seconds for the process to terminate
-TIMEOUT=30
-COUNTER=0
-while [ $COUNTER -lt $TIMEOUT ]; do
-	if ! ps -p ${PID} >/dev/null 2>&1; then
-		echo "Jetty stopped successfully"
-		rm -f ${PID_FILE}
-		exit 0
-	fi
-	sleep 1
-	COUNTER=$((COUNTER + 1))
-	if [ $((COUNTER % 5)) -eq 0 ]; then
-		echo "Waiting for Jetty to stop... (${COUNTER}s)"
-	fi
+for target_pid in "${ALL_PIDS[@]}"; do
+	stop_pid "$target_pid" || exit 1
 done
 
-# If still running after timeout, force kill
-if ps -p ${PID} >/dev/null 2>&1; then
-	echo "Jetty did not stop gracefully, forcing shutdown..."
-	kill -KILL ${PID} 2>/dev/null
-	sleep 2
-	if ps -p ${PID} >/dev/null 2>&1; then
-		echo "ERROR: Failed to stop Jetty process ${PID}"
-		exit 1
-	else
-		echo "Jetty forcefully stopped"
-		rm -f ${PID_FILE}
-		exit 0
-	fi
+# Re-check for any remaining matching JVMs
+PID=0
+mapfile -t REM_PIDS < <(find_all_jetty_pids)
+if [ ${#REM_PIDS[@]} -gt 0 ]; then
+	for target_pid in "${REM_PIDS[@]}"; do
+		stop_pid "$target_pid" || exit 1
+	done
 fi
 
-rm -f ${PID_FILE}
-echo "Jetty stopped"
+mapfile -t STILL_ALIVE < <(find_all_jetty_pids)
+if [ ${#STILL_ALIVE[@]} -gt 0 ]; then
+	echo "ERROR: Jetty PID(s) ${STILL_ALIVE[*]} still alive"
+	exit 1
+fi
+
+rm -f "${PID_FILE}"
+echo "Jetty stopped successfully"

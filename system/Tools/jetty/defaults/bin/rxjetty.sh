@@ -118,10 +118,10 @@ NAME=$(echo $(basename $0) | sed -e 's/^[SK][0-9]*//' -e 's/\.sh$//')
 #   "stop" already escalates from SIGTERM to SIGKILL by itself, so a force-kill
 #   should never normally be needed. If "stop" ever reports FAILED or the JVM is
 #   still running afterwards, this one-liner kills every Java process of this
-#   install only (it matches on this install's -Djetty.base). Replace <name>
-#   with the service name, for example PercussionCMS:
+#   install only (it matches on this install's -Djetty.base or -Drxdeploydir).
+#   Replace <name> with the service name, for example PercussionCMS:
 #
-#     sudo pkill -KILL -f "java.*-Djetty.base=$(sed -n 's/^[[:space:]]*JETTY_BASE=//p' /etc/default/<name>)"
+#     sudo pkill -KILL -f "java.*(-Djetty\.base=$(sed -n 's/^[[:space:]]*JETTY_BASE=//p' /etc/default/<name>)|-Drxdeploydir=$(dirname "$(dirname "$(sed -n 's/^[[:space:]]*JETTY_BASE=//p' /etc/default/<name>)")"))"
 #
 #   Check that nothing is left with:
 #
@@ -212,50 +212,118 @@ dumpEnv()
 }
 
 ##################################################
-# Find the actual Java/Jetty PID for this install.
+# Check whether a /proc/<pid>/cmdline belongs to a Java/Jetty process for
+# this install. Matches exact null-delimited arguments so prefix-similar
+# paths (e.g. /opt/perc vs /opt/perc2) never collide.
 #
-# Strategy:
-#   1. Trust JETTY_PID file if it points to a live process whose cmdline
-#      matches this JETTY_BASE.
-#   2. Otherwise, scan /proc/*/cmdline for a java process whose -Djetty.base
-#      matches JETTY_BASE (handles stale/missing PID file).
-#
-# Echoes the PID on stdout, nothing if no match.
+# Note: Jetty's jvm.ini uses --exec, so start.jar forks a child server JVM
+# that carries -Drxdeploydir=<rxDir> and -Djetty_perc_defaults=<rxDir>/jetty/defaults
+# rather than -Djetty.base=<JETTY_BASE>.
 ##################################################
-find_jetty_pid()
+cmdline_matches_install()
+{
+  local pid="$1"
+  local base="$2"
+  local rx_dir defaults_dir args
+
+  [ -r "/proc/${pid}/cmdline" ] || return 1
+  args=$(tr '\0' '\n' < "/proc/${pid}/cmdline" 2>/dev/null) || return 1
+  [ -n "$args" ] || return 1
+
+  # First token (executable) must be java
+  local exe
+  exe=$(printf '%s\n' "$args" | head -n 1)
+  case "$exe" in
+    *java*) ;;
+    *) return 1 ;;
+  esac
+
+  rx_dir=$(dirname "$(dirname "$base")")
+  defaults_dir="$(dirname "$base")/defaults"
+
+  if printf '%s\n' "$args" | grep -Fxq -- "-Djetty.base=${base}"; then
+    return 0
+  fi
+  if printf '%s\n' "$args" | grep -Fxq -- "-Drxdeploydir=${rx_dir}"; then
+    return 0
+  fi
+  if printf '%s\n' "$args" | grep -Fxq -- "-Djetty_perc_defaults=${defaults_dir}"; then
+    return 0
+  fi
+  return 1
+}
+
+##################################################
+# Find all live Java/Jetty PIDs for this install, ordered with forked server
+# JVMs first and start.jar launcher PIDs last.
+#
+# Echoes one PID per line on stdout; returns 1 if none found.
+##################################################
+find_all_jetty_pids()
 {
   local PID_FILE="$1"
   local BASE="$2"
-  local pid matched_cmdline
+  local pid child_pid
+  local -a server_pids=()
+  local -a launcher_pids=()
+  local -A seen=()
 
-  # 1. Trust the PID file first
+  _record_jetty_pid() {
+    local p="$1"
+    [ -n "$p" ] && [ -z "${seen[$p]+x}" ] || return 0
+    kill -0 "$p" 2>/dev/null || return 0
+    seen[$p]=1
+    if [ -r "/proc/${p}/cmdline" ] && tr '\0' '\n' < "/proc/${p}/cmdline" 2>/dev/null | grep -Fq -- "start.jar"; then
+      launcher_pids+=("$p")
+    else
+      server_pids+=("$p")
+    fi
+  }
+
+  # 1. Check the PID file and any forked child processes of that launcher.
   if [ -f "$PID_FILE" ]; then
     pid=$(cat "$PID_FILE" 2>/dev/null)
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      if [ -r "/proc/$pid/cmdline" ]; then
-        matched_cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)
-        if [[ "$matched_cmdline" == *"java"* && "$matched_cmdline" == *"-Djetty.base=${BASE}"* ]]; then
-          echo "$pid"
-          return 0
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && cmdline_matches_install "$pid" "$BASE"; then
+      for child_pid in $(pgrep -P "$pid" 2>/dev/null); do
+        if cmdline_matches_install "$child_pid" "$BASE"; then
+          _record_jetty_pid "$child_pid"
         fi
-      fi
+      done
+      _record_jetty_pid "$pid"
+    else
+      # PID file is stale or points to the wrong process; drop it so stop
+      # does not falsely report success.
+      rm -f "$PID_FILE"
     fi
-    # PID file is stale or points to the wrong process; drop it so stop
-    # does not falsely report success.
-    rm -f "$PID_FILE"
   fi
 
-  # 2. Scan /proc for a matching java process
+  # 2. Scan /proc for any matching java process (catches detached --exec JVMs).
   if [ -d /proc ]; then
-    for pid in $(pgrep -f "java.*-Djetty.base=${BASE}" 2>/dev/null); do
-      if [ -r "/proc/$pid/cmdline" ] && kill -0 "$pid" 2>/dev/null; then
-        echo "$pid"
-        return 0
+    for proc_dir in /proc/[0-9]*; do
+      pid="${proc_dir##*/}"
+      if cmdline_matches_install "$pid" "$BASE"; then
+        _record_jetty_pid "$pid"
       fi
     done
   fi
 
-  return 1
+  if [ "${#server_pids[@]}" -eq 0 ] && [ "${#launcher_pids[@]}" -eq 0 ]; then
+    return 1
+  fi
+
+  for pid in "${server_pids[@]}" "${launcher_pids[@]}"; do
+    echo "$pid"
+  done
+  return 0
+}
+
+##################################################
+# Find the primary Java/Jetty PID for this install (forked server JVM
+# preferred over start.jar launcher).
+##################################################
+find_jetty_pid()
+{
+  find_all_jetty_pids "$1" "$2" | head -n 1
 }
 
 ##################################################
@@ -683,87 +751,46 @@ if [ $UID -eq 0 ] && [[ "$dtest" !=  *"not found"* &&  "$dtest" !=  *"invalid ar
   stop)
     echo -n "Stopping Jetty: "
 
-    # Locate the actual Java/Jetty PID for this install. This tolerates
-    # a missing, stale, or wrong PID file by falling back to /proc scan.
+    # Locate all Java/Jetty PIDs for this install (forked --exec server JVMs
+    # first, then start.jar launcher). Tolerates missing/stale PID files.
     JETTY_PID_FILE="$JETTY_PID"
     if [ -z "$JETTY_PID_FILE" ]; then
       JETTY_PID_FILE="$JETTY_RUN/${NAME}.pid"
     fi
-    PID=$(find_jetty_pid "$JETTY_PID_FILE" "$JETTY_BASE" 2>/dev/null)
+    mapfile -t PIDS < <(find_all_jetty_pids "$JETTY_PID_FILE" "$JETTY_BASE" 2>/dev/null)
 
-    # Only delegate to start-stop-daemon when (a) we are root, (b) the
-    # binary exists and accepts the arguments, and (c) we have a real
-    # PID for this install. The previous version checked `$UID -eq 2`
-    # which is the `daemon` account, not root, so the start-stop-daemon
-    # path was effectively dead code.
-    USE_SSD="false"
-    if [ $UID -eq 0 ] && [ -n "$PID" ] && type -P start-stop-daemon >/dev/null 2>&1; then
-      dtest=$(start-stop-daemon --test --oknodo -K -p"$JETTY_PID_FILE" -d"$JETTY_BASE" -a "$JAVA" 2>&1)
-      # Debian/Ubuntu start-stop-daemon refuses to match on a world-writable
-      # pidfile ("...is insecure") and then signals nothing, so treat that
-      # output as unusable and use the stop_pid fallback below instead.
-      if [[ "$dtest" != *"not found"* && "$dtest" != *"invalid argument"* && "$dtest" != *"insecure"* ]]; then
-        USE_SSD="true"
-      fi
+    if [ "${#PIDS[@]}" -eq 0 ]; then
+      # No live Jetty process for this install. Nothing to stop; clear
+      # any leftover state files and exit 0 so `service ... stop` is
+      # idempotent and never leaves init in a confused state.
+      rm -f "$JETTY_PID_FILE" "$JETTY_RUN/${NAME}.pid" "$JETTY_BASE/${NAME}.state"
+      echo "OK (not running)"
+      exit 0
     fi
 
-    if [ "$USE_SSD" = "true" ]; then
-      # Default signal for start-stop-daemon -K is SIGTERM, which Jetty
-      # handles for a graceful shutdown. SIGHUP was the wrong signal here.
-      if ! start-stop-daemon -K -p"$JETTY_PID_FILE" -d"$JETTY_BASE" -a "$JAVA"; then
-        # start-stop-daemon could not signal the process; do it ourselves.
-        stop_pid "$PID"
-      fi
-
-      # Bounded wait: never loop forever. After STOP_TIMEOUT escalate to
-      # SIGKILL, then give up and let the verification below report FAILED.
-      TIMEOUT="${STOP_TIMEOUT:-60}"
-      KILLED="false"
-      while running "$JETTY_PID_FILE"; do
-        if (( TIMEOUT-- <= 0 )); then
-          if [ "$KILLED" = "true" ]; then
-            break
-          fi
-          start-stop-daemon -K -p"$JETTY_PID_FILE" -d"$JETTY_BASE" -a "$JAVA" -s KILL || kill -KILL "$PID" 2>/dev/null
-          KILLED="true"
-          TIMEOUT=5
-        fi
-
-        sleep 1
-      done
-    else
-      if [ -z "$PID" ]; then
-        # No live Jetty process for this install. Nothing to stop; clear
-        # any leftover state files and exit 0 so `service ... stop` is
-        # idempotent and never leaves init in a confused state.
-        rm -f "$JETTY_PID_FILE" "$JETTY_RUN/${NAME}.pid" "$JETTY_BASE/${NAME}.state"
-        echo "OK (not running)"
-        exit 0
-      fi
-
+    # Stop each matching JVM (forked server JVM first so Jetty logs a clean
+    # graceful shutdown, then any remaining start.jar launcher).
+    for PID in "${PIDS[@]}"; do
       stop_pid "$PID"
-      STOP_RC=$?
-    fi
-
-    # Jetty's start.jar launcher forks the real server JVM. The launcher
-    # (the PID we signalled) can exit before the forked server has finished
-    # shutting down, so wait for any remaining JVM of this install and
-    # signal it too (bounded: at most 3 passes, each TERM then KILL).
-    for _pass in 1 2 3; do
-      REM_PID=$(find_jetty_pid "$JETTY_PID_FILE" "$JETTY_BASE" 2>/dev/null) || break
-      [ -n "$REM_PID" ] || break
-      stop_pid "$REM_PID"
     done
 
-    # Verify the JVM is actually gone. `kill` returning 0 is not proof -
-    # the PID may have been reused, or we may have signalled a parent
-    # shell rather than the JVM. Re-resolve and confirm.
-    if PID=$(find_jetty_pid "$JETTY_PID_FILE" "$JETTY_BASE" 2>/dev/null) && [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
-      echo "FAILED (Jetty PID $PID still alive)"
+    # Re-scan for any stragglers (bounded: at most 3 passes).
+    for _pass in 1 2 3; do
+      mapfile -t REM_PIDS < <(find_all_jetty_pids "$JETTY_PID_FILE" "$JETTY_BASE" 2>/dev/null)
+      [ "${#REM_PIDS[@]}" -gt 0 ] || break
+      for REM_PID in "${REM_PIDS[@]}"; do
+        stop_pid "$REM_PID"
+      done
+    done
+
+    # Verify all matching JVMs are actually gone.
+    mapfile -t STILL_ALIVE < <(find_all_jetty_pids "$JETTY_PID_FILE" "$JETTY_BASE" 2>/dev/null)
+    if [ "${#STILL_ALIVE[@]}" -gt 0 ]; then
+      echo "FAILED (Jetty PID ${STILL_ALIVE[*]} still alive)"
       exit 1
     fi
 
-    rm -f "$JETTY_RUN/${NAME}.pid" "$JETTY_BASE/${NAME}.state"
+    rm -f "$JETTY_PID_FILE" "$JETTY_RUN/${NAME}.pid" "$JETTY_BASE/${NAME}.state"
 
     echo "OK"
 

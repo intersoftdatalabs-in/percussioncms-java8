@@ -49,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @author BillLanglais
  */
-@Transactional
 public class PSSearchIndexQueue implements IPSSearchIndexQueue {
   private static final int MAX_DELAY = 120000;
 
@@ -62,6 +61,7 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
   }
 
   // see base class method for details
+  @Transactional(readOnly = true)
   @SuppressWarnings("unchecked")
   public List<PSSearchIndexQueueItem> loadItems(int count) {
     Date maxDelayDate = new Date(new Date().getTime() - MAX_DELAY);
@@ -261,6 +261,7 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
   }
 
   // see base class method for details
+  @Transactional(readOnly = true)
   public int getEventCount() {
     int queueCount = 0;
     Session sess = getSession();
@@ -374,7 +375,7 @@ public class PSSearchIndexQueue implements IPSSearchIndexQueue {
     }
   }
 
-  private boolean shutdown = false;
+  private volatile boolean shutdown = false;
 
   private static volatile Date nextPollTime = new Date();
 
