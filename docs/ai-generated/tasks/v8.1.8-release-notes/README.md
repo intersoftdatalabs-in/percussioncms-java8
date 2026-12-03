@@ -1,0 +1,18 @@
+# PercussionCMS v8.1.8 Release Notes
+
+Draft release notes package for **PercussionCMS v8.1.8** (`v8.1.7..HEAD` on `main`, 249 first-parent commits).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| [RELEASE_NOTES_v8.1.8_GITHUB_BODY.md](RELEASE_NOTES_v8.1.8_GITHUB_BODY.md) | Concise, release-ready markdown for the GitHub `v8.1.8` Release body |
+| [RELEASE_NOTES_v8.1.8_DETAILED.md](RELEASE_NOTES_v8.1.8_DETAILED.md) | Full internal release notes with improvements, grouped bug fixes, security/CVE breakdown, verified dependency table, and operator notes |
+| [CVE_SUMMARY_v8.1.8.md](CVE_SUMMARY_v8.1.8.md) | Complete ledger of all 108 unique CVEs addressed (65 LTS backports, 14 direct upgrades, 8 removed EOL dependencies, 21 runtime mitigations) |
+| [RELEASE_NOTES_v8.1.8_EOL_JAVA8_LTS.md](RELEASE_NOTES_v8.1.8_EOL_JAVA8_LTS.md) | Source component draft for Waves 1–3 Java 8 LTS EOL backports and removals |
+| [RELEASE_NOTES_v8.1.8_MYSQL_DRIVER.md](RELEASE_NOTES_v8.1.8_MYSQL_DRIVER.md) | Source component draft for MySQL Connector/J 8.4.0 upgrade and legacy driver purge |
+
+## Next Steps
+
+1. Review the drafts above.
+2. Once approved, update the existing `v8.1.8` GitHub draft release (`gh release edit v8.1.8 -F docs/ai-generated/tasks/v8.1.8-release-notes/RELEASE_NOTES_v8.1.8_GITHUB_BODY.md`).
