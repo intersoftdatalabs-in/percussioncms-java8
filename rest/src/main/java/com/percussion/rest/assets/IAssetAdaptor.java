@@ -182,6 +182,16 @@ public interface IAssetAdaptor {
   public List<String> allFilesReport(URI baseUri) throws BackendException;
 
   /**
+   * Starts async generation of an asset report, emailing the CSV when done.
+   *
+   * @param reportType one of All Files, All Images, Non ADA Complaint Files, Non ADA Complaint
+   *     Images
+   * @param toAddress recipient email, never blank
+   * @return async job id, pollable via {@code GET /jobstatus/{jobId}}
+   */
+  public long startAssetReport(String reportType, String toAddress) throws BackendException;
+
+  /**
    * * Using the CSV format provided in the non ADA compliant Images report,bulk update Asset fields
    * based on the contents of the CSV.
    *

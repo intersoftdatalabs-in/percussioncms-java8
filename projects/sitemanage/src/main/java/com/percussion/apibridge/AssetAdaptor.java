@@ -30,6 +30,7 @@ import com.percussion.assetmanagement.data.PSFileAssetReportLine;
 import com.percussion.assetmanagement.data.PSImageAssetReportLine;
 import com.percussion.assetmanagement.data.PSReportFailedToRunException;
 import com.percussion.assetmanagement.service.IPSAssetService;
+import com.percussion.assetmanagement.service.impl.PSAssetReportJobConfig;
 import com.percussion.cms.objectstore.PSComponentSummary;
 import com.percussion.error.PSExceptionUtils;
 import com.percussion.itemmanagement.data.PSItemUserInfo;
@@ -59,6 +60,7 @@ import com.percussion.services.error.PSNotFoundException;
 import com.percussion.services.guidmgr.PSGuidUtils;
 import com.percussion.services.workflow.IPSWorkflowService;
 import com.percussion.services.workflow.data.PSWorkflow;
+import com.percussion.share.async.IPSAsyncJobService;
 import com.percussion.share.dao.PSDateUtils;
 import com.percussion.share.dao.PSFolderPathUtils;
 import com.percussion.share.data.IPSItemSummary.Category;
@@ -121,6 +123,8 @@ public class AssetAdaptor extends SiteManageAdaptorBase implements IAssetAdaptor
   @Autowired private final IPSWorkflowHelper workflowHelper;
 
   @Autowired private IPSPathService pathService;
+
+  @Autowired private IPSAsyncJobService asyncJobService;
 
   public static String IMAGE_THUMB_PREFIX = "thumb_";
 
@@ -1015,6 +1019,23 @@ public class AssetAdaptor extends SiteManageAdaptorBase implements IAssetAdaptor
     }
 
     return ret;
+  }
+
+  @Override
+  public long startAssetReport(String reportType, String toAddress) throws BackendException {
+    checkAPIPermission();
+    if (StringUtils.isBlank(reportType)) {
+      throw new BackendException("reportType may not be blank");
+    }
+    if (StringUtils.isBlank(toAddress)) {
+      throw new BackendException("Report recipient address is blank");
+    }
+    try {
+      return asyncJobService.startJob(
+          "assetReportJob", new PSAssetReportJobConfig(reportType, toAddress.trim()));
+    } catch (Exception e) {
+      throw new BackendException("Unable to start asset report job", e);
+    }
   }
 
   @Override

@@ -29,24 +29,16 @@ import com.percussion.util.PSSiteManageBean;
 import com.percussion.utils.request.PSRequestInfo;
 import com.percussion.utils.request.PSRequestInfoBase;
 import com.percussion.webservices.PSErrorResultsException;
-import com.percussion.workflow.PSWorkFlowUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.ws.rs.Consumes;
@@ -67,7 +59,6 @@ import javax.ws.rs.core.StreamingOutput;
 import javax.ws.rs.core.UriInfo;
 import javax.xml.bind.annotation.XmlRootElement;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.mail.EmailException;
 import org.apache.cxf.jaxrs.ext.multipart.Attachment;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -404,6 +395,7 @@ public class AssetsResource {
 
   @GET
   @Path("/reports/non-ada-compliant-images")
+  @Produces({MediaType.APPLICATION_JSON})
   @Operation(
       summary =
           "Sends an email with a report in CSV format listing all Images in the system that have detactable ADA Compliance issues to current users's email Id",
@@ -414,8 +406,8 @@ public class AssetsResource {
         @ApiResponse(responseCode = "500", description = "Error"),
         @ApiResponse(
             responseCode = "202",
-            description = "Request Accepted",
-            content = @Content(schema = @Schema(implementation = Response.class)))
+            description = "Request Accepted, poll GET /jobstatus/{jobId} for progress",
+            content = @Content(schema = @Schema(implementation = AssetReportJobResponse.class)))
       })
   public Response nonADACompliantImagesReport() {
     // Added logger | CMS-3216
@@ -423,18 +415,20 @@ public class AssetsResource {
       log.debug("Generating Non ADA compliant images report");
     }
     try {
-      generateReport(NON_ADA_COMPLIANT_IMAGES_REPORT);
+      long jobId = generateReport(NON_ADA_COMPLIANT_IMAGES_REPORT);
+      return Response.status(Response.Status.ACCEPTED)
+          .entity(new AssetReportJobResponse(jobId))
+          .build();
     } catch (PSErrorResultsException | PSInternalRequestCallException | BackendException e) {
       log.error(PSExceptionUtils.getMessageForLog(e));
       log.debug(PSExceptionUtils.getDebugMessageForLog(e));
       return Response.serverError().build();
     }
-    return Response.accepted().build();
   }
 
   @GET
   @Path("/reports/non-ada-compliant-files")
-  @Produces({MediaType.APPLICATION_OCTET_STREAM})
+  @Produces({MediaType.APPLICATION_JSON})
   @Operation(
       summary =
           "Sends an email with a report in CSV format listing all File assets in the system that have detactable ADA Compliance issues, to current users's email Id",
@@ -445,8 +439,8 @@ public class AssetsResource {
         @ApiResponse(responseCode = "500", description = "Error"),
         @ApiResponse(
             responseCode = "202",
-            description = "Request Accepted",
-            content = @Content(schema = @Schema(implementation = Response.class)))
+            description = "Request Accepted, poll GET /jobstatus/{jobId} for progress",
+            content = @Content(schema = @Schema(implementation = AssetReportJobResponse.class)))
       })
   public Response nonadacompliantFilesReport() {
     // Added logger | CMS-3216
@@ -454,18 +448,20 @@ public class AssetsResource {
       log.debug("Generating Non ADA compliant files report");
     }
     try {
-      generateReport(NON_ADA_COMPLAINT_FILES_REPORT);
+      long jobId = generateReport(NON_ADA_COMPLAINT_FILES_REPORT);
+      return Response.status(Response.Status.ACCEPTED)
+          .entity(new AssetReportJobResponse(jobId))
+          .build();
     } catch (PSErrorResultsException | PSInternalRequestCallException | BackendException e) {
       log.error(PSExceptionUtils.getMessageForLog(e));
       log.debug(PSExceptionUtils.getDebugMessageForLog(e));
       return Response.serverError().build();
     }
-    return Response.accepted().build();
   }
 
   @GET
   @Path("/reports/all-images")
-  @Produces({MediaType.APPLICATION_OCTET_STREAM})
+  @Produces({MediaType.APPLICATION_JSON})
   @Operation(
       summary =
           "Sends an email with a report in CSV format listing all Images in the system, to current users's email Id",
@@ -476,8 +472,8 @@ public class AssetsResource {
         @ApiResponse(responseCode = "500", description = "Error"),
         @ApiResponse(
             responseCode = "202",
-            description = "Request Accepted",
-            content = @Content(schema = @Schema(implementation = Response.class)))
+            description = "Request Accepted, poll GET /jobstatus/{jobId} for progress",
+            content = @Content(schema = @Schema(implementation = AssetReportJobResponse.class)))
       })
   public Response allImagesReport() {
     // Added logger | CMS-3216
@@ -485,18 +481,20 @@ public class AssetsResource {
       log.debug("Generating all image report");
     }
     try {
-      generateReport(ALL_IMAGES_REPORT);
+      long jobId = generateReport(ALL_IMAGES_REPORT);
+      return Response.status(Response.Status.ACCEPTED)
+          .entity(new AssetReportJobResponse(jobId))
+          .build();
     } catch (PSErrorResultsException | PSInternalRequestCallException | BackendException e) {
       log.error(PSExceptionUtils.getMessageForLog(e));
       log.debug(PSExceptionUtils.getDebugMessageForLog(e));
       return Response.serverError().build();
     }
-    return Response.accepted().build();
   }
 
   @GET
   @Path("/reports/all-files")
-  @Produces({MediaType.APPLICATION_OCTET_STREAM})
+  @Produces({MediaType.APPLICATION_JSON})
   @Operation(
       summary =
           "Sends an email with a report in CSV format listing all Files in the system to current users's email Id",
@@ -505,8 +503,8 @@ public class AssetsResource {
         @ApiResponse(responseCode = "500", description = "Error"),
         @ApiResponse(
             responseCode = "202",
-            description = "Request Accepted",
-            content = @Content(schema = @Schema(implementation = Response.class)))
+            description = "Request Accepted, poll GET /jobstatus/{jobId} for progress",
+            content = @Content(schema = @Schema(implementation = AssetReportJobResponse.class)))
       })
   public Response allFilesReport() {
     // Added logger | CMS-3216
@@ -514,100 +512,26 @@ public class AssetsResource {
       log.debug("Generating All files report");
     }
     try {
-      generateReport(ALL_FILES_REPORT);
+      long jobId = generateReport(ALL_FILES_REPORT);
+      return Response.status(Response.Status.ACCEPTED)
+          .entity(new AssetReportJobResponse(jobId))
+          .build();
     } catch (PSErrorResultsException | PSInternalRequestCallException | BackendException e) {
       log.error(PSExceptionUtils.getMessageForLog(e));
       log.debug(PSExceptionUtils.getDebugMessageForLog(e));
       return Response.serverError().build();
     }
-    return Response.accepted().status(202).build();
   }
 
-  private void generateReport(String reportType)
+  private long generateReport(String reportType)
       throws PSErrorResultsException, PSInternalRequestCallException, BackendException {
-    synchronized (this) {
-      URI baseUri = uriInfo.getBaseUri();
-      Map<String, Object> requestThreadMap = new HashMap<>();
-      requestThreadMap.putAll(PSRequestInfoBase.getRequestInfoMap());
-      String currentUser = (String) PSRequestInfoBase.getRequestInfo(PSRequestInfo.KEY_USER);
-      User user = userAdaptor.getUser(null, currentUser);
-      String toAddress = user.getEmailAddress();
-
-      CompletableFuture<PSCSVStreamingOutput> a =
-          new CompletableFuture<PSCSVStreamingOutput>() {
-            {
-              CompletableFuture.runAsync(
-                  () -> {
-                    try {
-                      if (!PSRequestInfoBase.isInited()) {
-                        PSRequestInfoBase.initRequestInfo(requestThreadMap);
-                      }
-                      List<String> report = getReportList(reportType, baseUri);
-                      PSCSVStreamingOutput out = null;
-                      if (report != null) {
-                        out = new PSCSVStreamingOutput(report);
-                      }
-                      sendMail(out, reportType, toAddress);
-                    } catch (Exception ex) {
-                      String errorStr = "Error occurred while generating" + reportType + "report";
-                      log.error(errorStr, ex);
-                      sendMail(errorStr, reportType, toAddress);
-                    }
-                  });
-            }
-          };
+    String currentUser = (String) PSRequestInfoBase.getRequestInfo(PSRequestInfo.KEY_USER);
+    User user = userAdaptor.getUser(null, currentUser);
+    String toAddress = user.getEmailAddress();
+    if (StringUtils.isBlank(toAddress)) {
+      throw new BackendException("Report mail recipient address is blank");
     }
-  }
-
-  private List<String> getReportList(String reportType, URI baseUri) throws BackendException {
-    switch (reportType) {
-      case ALL_FILES_REPORT:
-        return assetAdaptor.allFilesReport(baseUri);
-      case ALL_IMAGES_REPORT:
-        return assetAdaptor.allImagesReport(baseUri);
-      case NON_ADA_COMPLAINT_FILES_REPORT:
-        return assetAdaptor.nonADACompliantFilesReport(baseUri);
-      case NON_ADA_COMPLIANT_IMAGES_REPORT:
-        return assetAdaptor.nonADACompliantImagesReport(baseUri);
-    }
-    return null;
-  }
-
-  /**
-   * This API sends email to given address with outputstream as file and given report name.
-   *
-   * @param out
-   * @param reportName
-   * @param toAddress
-   */
-  private void sendMail(Object out, String reportName, String toAddress) {
-    // Generate a temp file from Report Data
-    File tempFile = null;
-    String subject = "Report :" + reportName + " Generated";
-    String mailMessage = "Please find attached the Report";
-    try {
-      if (out instanceof PSCSVStreamingOutput) {
-        try {
-          tempFile = Files.createTempFile(reportName, ".csv").toFile();
-          FileOutputStream outputStream = new FileOutputStream(tempFile);
-          ((PSCSVStreamingOutput) out).write(outputStream);
-        } catch (IOException e) {
-          log.error("Error Sending Report Mail: {}", PSExceptionUtils.getMessageForLog(e));
-          log.debug(PSExceptionUtils.getDebugMessageForLog(e));
-          PSWorkFlowUtils.sendMailWithAttachment(tempFile, subject, mailMessage, toAddress);
-        }
-      } else if (out instanceof String) {
-        mailMessage = (String) out;
-        mailMessage = mailMessage + "\n" + "Please contact System Administrator";
-      } else {
-        mailMessage = "No Data found for report";
-      }
-      PSWorkFlowUtils.sendMailWithAttachment(tempFile, subject, mailMessage, toAddress);
-
-    } catch (EmailException e) {
-      log.error("Error Sending Report Mail: {}", PSExceptionUtils.getMessageForLog(e));
-      log.debug(PSExceptionUtils.getDebugMessageForLog(e));
-    }
+    return assetAdaptor.startAssetReport(reportType, toAddress);
   }
 
   @POST

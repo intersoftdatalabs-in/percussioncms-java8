@@ -132,6 +132,12 @@ public class AssetTestAdaptor implements IAssetAdaptor {
   }
 
   @Override
+  public long startAssetReport(String reportType, String toAddress) {
+    // TODO Auto-generated method stub
+    return 0L;
+  }
+
+  @Override
   public Status bulkupdateNonADACompliantImages(URI baseUri, InputStream inputStream) {
     return new Status();
   }
