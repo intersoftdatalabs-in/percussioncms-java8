@@ -25,10 +25,12 @@ import com.percussion.workflow.PSWorkFlowUtils;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -52,12 +54,44 @@ public class PSAssetReportJob extends PSAsyncJob {
 
   private PSAssetReportJobConfig jobConfig;
 
+  /**
+   * Completed jobs are retained for polling, then discarded so they do not accumulate in the job
+   * service map with their cloned request contexts.
+   */
+  private volatile long completedAtMillis = -1;
+
+  /** Retention window for terminal job status, polled via {@code GET /jobstatus/{jobId}}. */
+  private static final long COMPLETED_RETENTION_MILLIS = TimeUnit.MINUTES.toMillis(30);
+
   public IPSAssetService getAssetService() {
     return assetService;
   }
 
   public void setAssetService(IPSAssetService assetService) {
     this.assetService = assetService;
+  }
+
+  @Override
+  protected void setCompleted() {
+    completedAtMillis = System.currentTimeMillis();
+    super.setCompleted();
+  }
+
+  /**
+   * Discards completed jobs after the retention window (or once the result has been consumed, per
+   * the base implementation) so polling works but memory does not grow indefinitely. Polling after
+   * expiry reports success with an empty message, per {@code PSAsyncJobService} semantics for
+   * unknown jobs.
+   */
+  @Override
+  public boolean isDiscarded() {
+    if (super.isDiscarded()) {
+      return true;
+    }
+    if (!isCompleted() || completedAtMillis < 0) {
+      return false;
+    }
+    return System.currentTimeMillis() - completedAtMillis > COMPLETED_RETENTION_MILLIS;
   }
 
   @Override
@@ -156,13 +190,16 @@ public class PSAssetReportJob extends PSAsyncJob {
     if (report == null || report.isEmpty()) {
       body = "No Data found for report";
     } else {
-      StringBuilder sb = new StringBuilder();
-      for (String line : report) {
-        sb.append(line).append("\n");
-      }
+      // Rows already end in CRLF via endRow(); write the UTF-8 BOM once and
+      // append each row unchanged, mirroring PSCSVStreamingOutput.
       tempFile = Files.createTempFile("asset-report-", ".csv").toFile();
-      try (FileOutputStream out = new FileOutputStream(tempFile)) {
-        out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+      try (FileOutputStream rawOut = new FileOutputStream(tempFile);
+          OutputStreamWriter out = new OutputStreamWriter(rawOut, StandardCharsets.UTF_8)) {
+        out.write("\uFEFF");
+        for (String line : report) {
+          out.write(line);
+        }
+        out.flush();
       } catch (IOException e) {
         log.error("Error writing report temp file: {}", PSExceptionUtils.getMessageForLog(e));
         throw e;

@@ -17,11 +17,13 @@
 package com.percussion.rest.assets;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonRootName;
 import io.swagger.v3.oas.annotations.media.Schema;
 import javax.xml.bind.annotation.XmlRootElement;
 
 /** Response returned when an asset report job is started. */
 @XmlRootElement
+@JsonRootName("AssetReportJobResponse")
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Asset report job")
 public class AssetReportJobResponse {
