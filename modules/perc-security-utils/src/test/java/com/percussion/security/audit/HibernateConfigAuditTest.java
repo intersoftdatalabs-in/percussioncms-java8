@@ -57,9 +57,10 @@ import org.xml.sax.InputSource;
  *       injection via unsanitized literals in SELECT/GROUP BY) is closed only when literals are
  *       bound as parameters.
  *   <li>If a {@code META-INF/validation.xml} ships in the project, it must disable EL interpolation
- *       by selecting {@code ResourceBundleMessageInterpolator} (no EL) and must not select {@code
- *       HibernateMessageInterpolator} (EL enabled). CVE-2019-10219, CVE-2020-10693, and
- *       CVE-2025-35036 are all EL-injection-through-validation-message paths.
+ *       by selecting {@code ParameterMessageInterpolator} (no EL) and must not select {@code
+ *       ResourceBundleMessageInterpolator} or {@code HibernateMessageInterpolator} (EL enabled).
+ *       CVE-2019-10219, CVE-2020-10693, and CVE-2025-35036 are all
+ *       EL-injection-through-validation-message paths.
  * </ol>
  *
  * <p>The test does not require any database; it is a pure offline audit that walks the project
@@ -125,8 +126,8 @@ public class HibernateConfigAuditTest {
    * present in the project it must disable EL interpolation. This is a soft check: the audit passes
    * if no {@code validation.xml} ships (zero risk in that case because there is also zero custom
    * ConstraintValidator / SafeHtml usage) or if any {@code validation.xml} that does ship selects
-   * {@code ResourceBundleMessageInterpolator} and does not select {@code
-   * HibernateMessageInterpolator}.
+   * {@code ParameterMessageInterpolator} and does not select {@code
+   * ResourceBundleMessageInterpolator} or {@code HibernateMessageInterpolator}.
    */
   @Test
   public void validationXmlDisablesElInterpolation() throws IOException {
@@ -136,8 +137,8 @@ public class HibernateConfigAuditTest {
     List<File> validationXmls = findValidationXmls(root);
     if (validationXmls.isEmpty()) {
       // No validation.xml ships, so there is no Hibernate Validator message interpolator
-      // configured for this project. The default HibernateMessageInterpolator applies. There is
-      // still no runtime exposure: the project has no custom ConstraintValidator implementations
+      // configured for this project. The default ResourceBundleMessageInterpolator applies. There
+      // is still no runtime exposure: the project has no custom ConstraintValidator implementations
       // and no @SafeHtml usages, so EL cannot reach user input. Document and pass.
       return;
     }
@@ -155,11 +156,13 @@ public class HibernateConfigAuditTest {
       while (m.find()) {
         configured = m.group(1);
       }
+      boolean usesParameterInterpolator =
+          configured != null && configured.contains("ParameterMessageInterpolator");
       boolean usesResourceBundle =
           configured != null && configured.contains("ResourceBundleMessageInterpolator");
       boolean usesHibernate =
           configured != null && configured.contains("HibernateMessageInterpolator");
-      if (configured == null || usesHibernate || !usesResourceBundle) {
+      if (configured == null || usesHibernate || usesResourceBundle || !usesParameterInterpolator) {
         offenders.add(
             v.getAbsolutePath()
                 + " => configured="
@@ -167,13 +170,16 @@ public class HibernateConfigAuditTest {
                 + ", usesHibernate="
                 + usesHibernate
                 + ", usesResourceBundle="
-                + usesResourceBundle);
+                + usesResourceBundle
+                + ", usesParameterInterpolator="
+                + usesParameterInterpolator);
       }
     }
     assertTrue(
-        "META-INF/validation.xml must select ResourceBundleMessageInterpolator"
-            + " and must not select HibernateMessageInterpolator (CVE-2019-10219,"
-            + " CVE-2020-10693, CVE-2025-35036). Offenders: "
+        "META-INF/validation.xml must select ParameterMessageInterpolator"
+            + " and must not select ResourceBundleMessageInterpolator or"
+            + " HibernateMessageInterpolator (CVE-2019-10219, CVE-2020-10693,"
+            + " CVE-2025-35036). Offenders: "
             + offenders,
         offenders.isEmpty());
   }
