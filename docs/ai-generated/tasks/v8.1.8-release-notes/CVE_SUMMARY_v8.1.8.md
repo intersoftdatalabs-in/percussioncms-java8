@@ -1,13 +1,13 @@
 # PercussionCMS v8.1.8 — Security & CVE Summary
 
-This ledger catalogs the **108 unique CVEs** addressed between `v8.1.7` and `v8.1.8` (`HEAD` on `main`), grouped by resolution mechanism:
+This ledger catalogs the **98 unique CVEs** newly addressed between `v8.1.7` and `v8.1.8` (`HEAD` on `main`), grouped by resolution mechanism:
 
 - **65 CVEs** patched via **Intersoft Java 8 LTS Backports** (`com.intsof.lts.*` and `org.apache.derby:10.14.2.1`) tracked in `fork-manifest.json`
-- **14 CVEs** resolved via **Direct Dependency Upgrades** (Maven and web asset dependencies)
+- **12 CVEs** resolved via **Direct Dependency Upgrades** (Maven and web asset dependencies)
 - **8 CVEs** eliminated via **Removed / Replaced EOL Dependencies**
-- **21 CVEs** mitigated via **Proactive Runtime & Configuration Hardening** (JVM flags, container/framework configs, input guards)
+- **13 CVEs** mitigated via **Proactive Runtime & Configuration Hardening** (JVM flags, container/framework configs, input guards)
 
-> **Note on Legacy & Runtime-Mitigated CVEs:** In addition to the 108 CVEs listed below, `docs/SECURITY-MITIGATIONS.md` and `owasp-suppressions.xml` document configuration- and application-layer mitigations across `T2.1`–`T2.20` for historical CVEs in Java 8-pinned libraries where no upstream Java 8 patch exists. Runtime-mitigated CVEs are labeled separately from patched/upgraded/removed CVEs below.
+> **Note on Legacy & Runtime-Mitigated CVEs:** In addition to the 98 CVEs listed below, `docs/SECURITY-MITIGATIONS.md` and `owasp-suppressions.xml` document configuration- and application-layer mitigations across `T2.1`–`T2.20` for historical CVEs in Java 8-pinned libraries where no upstream Java 8 patch exists. Runtime-mitigated CVEs are labeled separately from patched/upgraded/removed CVEs below.
 
 ---
 
@@ -16,12 +16,12 @@ This ledger catalogs the **108 unique CVEs** addressed between `v8.1.7` and `v8.
 | Mechanism | Count | Key Components |
 |---|---:|---|
 | Intersoft Java 8 LTS Backports | 65 | Jetty (9), Tika (2), CXF (8), Derby (1), ActiveMQ (13), Spring Security (5), Spring Framework (26), Commons Lang (1) |
-| Direct Dependency Upgrades | 14 | Netty (2), `lodash` (3), `requirejs` (1), `jquery-validation` (1), `browserstack-runner` (2), Guava (1), ZooKeeper (1), Jakarta EL (1), Hibernate Validator (2) |
+| Direct Dependency Upgrades | 12 | Netty (2), `lodash` (3), `requirejs` (1), `jquery-validation` (1), `browserstack-runner` (2), Guava (1), ZooKeeper (1), Jakarta EL (1) |
 | Removed / Replaced EOL Dependencies | 8 | Spring LDAP / `perc-secure-membership` (2), Jackrabbit JCR Commons (1), Apache SOAP (2), Commons HttpClient 3.1 (1), ESAPI / Commons Configuration (1), Jasypt (1) |
-| Proactive Runtime Mitigations | 21 | HotSpot JVM Base64 intrinsic (1), ActiveMQ in-VM (2), Spring Security `StrictHttpFirewall` (4), Commons BeanUtils (1), Commons Collections (2), Tomcat 9 Ghostcat (1), Xerces JAXP (3), Hibernate ORM/Validator (5), MyFaces (2) |
-| **Total Unique CVEs** | **108** | |
+| Proactive Runtime Mitigations | 13 | HotSpot JVM Base64 intrinsic (1), ActiveMQ in-VM (2), Commons BeanUtils (1), Commons Collections (2), Tomcat 9 Ghostcat (1), Xerces JAXP (1), Hibernate ORM (3), MyFaces (2) |
+| **Total Unique CVEs Newly Addressed** | **98** | |
 
-*(Note: Hibernate Validator `CVE-2025-35036` and `CVE-2023-1932` are counted under Direct Dependency Upgrades; `CVE-2019-10219` and `CVE-2020-10693` are counted under Proactive Runtime Mitigations.)*
+*(Note: See [Excluded / Documented-Exception Items](#excluded--documented-exception-items-not-counted-above) for items intentionally excluded from the 98-CVE tally.)*
 
 ---
 
@@ -152,7 +152,7 @@ Upstream base: `2.6` (`commons-lang:commons-lang`) — retained for Shindig 2.5 
 
 ---
 
-## 2. Direct Dependency Upgrades (14 CVEs)
+## 2. Direct Dependency Upgrades (12 CVEs)
 
 | CVE ID | Component | Category | Resolution / Version | PR / Reference |
 |---|---|---|---|---|
@@ -168,8 +168,6 @@ Upstream base: `2.6` (`commons-lang:commons-lang`) — retained for Shindig 2.5 
 | `CVE-2026-102554` | Google Guava (`com.google.guava:guava`) | Dependency Upgrade | Bumped `33.7.1-jre` → `33.7.2-jre` | `#300` (Wave 0) |
 | `CVE-2024-23944` | Apache ZooKeeper (`org.apache.zookeeper:zookeeper`) | Dependency Upgrade | Bumped `3.7.2` → `3.8.8` (Logback excluded) | `#300` (Wave 0) |
 | `CVE-2021-28170` | Jakarta EL (`org.glassfish:jakarta.el`) | Dependency Upgrade | Replaced `javax.el:3.0.0` → `jakarta.el:3.0.4` | `#300` (Wave 0) |
-| `CVE-2025-35036` | Hibernate Validator (`hibernate-validator`) | Dependency Upgrade | Fixed in `6.2.0.Final+` (ships `6.2.6.Final`; `validation.xml` defense in depth) | `#224` / `#300` |
-| `CVE-2023-1932` | Hibernate Validator (`hibernate-validator`) | Dependency Upgrade | Fixed in `6.2.0.Final+` (ships `6.2.6.Final`; zero `@SafeHtml` usages) | `#224` / `#300` |
 
 ---
 
@@ -188,28 +186,31 @@ Upstream base: `2.6` (`commons-lang:commons-lang`) — retained for Shindig 2.5 
 
 ---
 
-## 4. Proactive Runtime & Configuration Mitigations (21 CVEs)
+## 4. Proactive Runtime & Configuration Mitigations (13 CVEs)
 
 | CVE ID | Component | Category | Resolution / Version | PR / Reference |
 |---|---|---|---|---|
 | `CVE-2026-114938` | HotSpot JVM (`Base64.Decoder` AVX-512 intrinsic) | Runtime Mitigation | Added `-XX:+IgnoreUnrecognizedVMOptions -XX:-UseBASE64Intrinsics` defaults | `#289` |
 | `CVE-2023-46604` | ActiveMQ (`activemq-openwire-legacy`) | Runtime Mitigation | `<transportConnectors/>` empty; in-VM `vm://localhost` only | `#167` / `#307` |
 | `CVE-2025-27533` | ActiveMQ (`activemq-openwire-legacy`) | Runtime Mitigation | `<transportConnectors/>` empty; in-VM `vm://localhost` only | `#167` / `#307` |
-| `CVE-2020-5407` | Spring Security (`StrictHttpFirewall`) | Runtime Mitigation | Documented/annotated firewall relaxations in 7 DTS `security.xml` files | `#165` |
-| `CVE-2020-5408` | Spring Security (`StrictHttpFirewall`) | Runtime Mitigation | Documented/annotated firewall relaxations in 7 DTS `security.xml` files | `#165` |
-| `CVE-2021-22112` | Spring Security (`StrictHttpFirewall`) | Runtime Mitigation | Documented/annotated firewall relaxations in 7 DTS `security.xml` files | `#165` |
-| `CVE-2022-22976` | Spring Security (`StrictHttpFirewall`) | Runtime Mitigation | Documented/annotated firewall relaxations in 7 DTS `security.xml` files | `#165` |
 | `CVE-2014-0114` | Apache Commons BeanUtils (`1.11.0`) | Runtime Mitigation | `PSBeanUtilsSafe` wrapper blocking `class`/`classLoader` properties | `#110` |
 | `CVE-2015-6420` | Apache Commons Collections (`3.2.2`) | Runtime Mitigation | `-Dorg.apache.commons.collections.enableUnsafeSerialization=false` at JVM startup | `#177` |
 | `CVE-2015-7501` | Apache Commons Collections (`3.2.2`) | Runtime Mitigation | `-Dorg.apache.commons.collections.enableUnsafeSerialization=false` at JVM startup | `#177` |
 | `CVE-2020-1938` | Apache Tomcat 9 (Ghostcat) | Runtime Mitigation | AJP absent/stripped (`PSUpgradeRemoveTomcatAJP`), `SecurityListener` enabled, `allowedRequestAttributesPattern` | `#132` |
 | `CVE-2013-4002` | Apache Xerces (`xercesImpl@2.12.2`) | Runtime Mitigation | `PSDocumentBuilderFactoryImpl` & `PSTransformerFactoryImpl` enforce `disallow-doctype-decl=true` & `FEATURE_SECURE_PROCESSING` | `#136` |
-| `CVE-2023-39978` | Apache Xerces (`xercesImpl@2.12.2`) | Runtime Mitigation | Same JAXP default factory hardening | `#136` |
-| `CVE-2024-34447` | Apache Xerces (`xercesImpl@2.12.2`) | Runtime Mitigation | Same JAXP default factory hardening | `#136` |
 | `CVE-2019-14900` | Hibernate ORM (`hibernate-core@5.6.15.Final`) | Runtime Mitigation | `hibernate.criteria.literal_handling_mode=bind` across all configs + `HibernateConfigAuditTest` | `#224` |
 | `CVE-2020-25638` | Hibernate ORM (`hibernate-core@5.6.15.Final`) | Runtime Mitigation | `hibernate.use_sql_comments=false` + `HibernateConfigAuditTest` | `#224` |
 | `CVE-2026-0603` | Hibernate ORM (`hibernate-core@5.6.15.Final`) | Runtime Mitigation | `PSRoleService.containsUnsafeIdentifierChar` guard on String `@Id` inputs (`PSMetadata.key`) | `#224` |
-| `CVE-2019-10219` | Hibernate Validator (`6.2.6.Final`) | Runtime Mitigation | `META-INF/validation.xml` selects `ResourceBundleMessageInterpolator` (disables EL) | `#224` |
-| `CVE-2020-10693` | Hibernate Validator (`6.2.6.Final`) | Runtime Mitigation | `META-INF/validation.xml` selects `ResourceBundleMessageInterpolator` (disables EL) | `#224` |
 | `CVE-2010-2057` | Apache MyFaces (`myfaces-impl@2.3.11`) | Runtime Mitigation | `PSEnsureMyFacesSecret` startup process (`SECRET`, `COMPRESS_VIEW_STATE=false`, `strict_jar_in_filesystem=true`) | `#157` |
 | `CVE-2011-4367` | Apache MyFaces (`myfaces-impl@2.3.11`) | Runtime Mitigation | `PSEnsureMyFacesSecret` startup process (`strict_jar_in_filesystem=true`) | `#157` |
+
+---
+
+## Excluded / Documented-Exception Items (Not Counted Above)
+
+The following items are intentionally excluded from the **98-CVE** newly-resolved tally:
+
+- **Already Fixed in `v8.1.7` Baseline:** Hibernate Validator `6.2.0.Final+` fixes predated the `v8.1.7` baseline (`6.2.3.Final` / `6.2.5.Final`) and are therefore not counted as newly resolved by the `6.2.6.Final` bump.
+- **Documented Legacy-Client Exceptions (Not Runtime Mitigations):** DTS membership's `WEB-INF/security.xml` retains `StrictHttpFirewall` relaxations (`#165`) for legacy client compatibility; these are documented exceptions rather than protective runtime controls.
+- **Misattributed / Unverified Xerces Entries:** A Bouncy Castle CVE (`bcprov-jdk18on` in `owasp-suppressions.xml`) and an unverified Xerces reference from PR `#136` were removed from Xerces JAXP hardening, leaving only `CVE-2013-4002` under Xerces.
+- **Hibernate Validator Message Interpolator:** `system/src/main/resources/META-INF/validation.xml` selects `ResourceBundleMessageInterpolator`, which still supports Expression Language (EL) evaluation (unlike `ParameterMessageInterpolator`), so EL-injection CVEs are not claimed as runtime-mitigated by `validation.xml`.

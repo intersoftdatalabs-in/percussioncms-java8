@@ -4,7 +4,7 @@
 
 PercussionCMS **v8.1.8** is a major security, database-compatibility, and stability release on the Java 8 (`JDK 1.8.0`) maintenance line. It combines:
 
-- **Comprehensive Java 8 LTS Security & CVE Remediation (108 CVEs addressed):** Backports across 8 Intersoft Java 8 LTS dependency forks (`com.intsof.lts.*` and `org.apache.derby:10.14.2.1`), retirement of EOL/insecure libraries (Apache SOAP, Commons HttpClient 3.1, OWASP ESAPI, Spring LDAP / `perc-secure-membership`, Jasypt, Jackrabbit JCR Commons, AntiSamy, `json-lib`, `jettison`, `rhino`, `jtds`, `javafaker`), proactive runtime hardening (`CVE-2026-114938` Base64 intrinsic mitigation, `T2.1`–`T2.20`, TLS weak-cipher removal), and broad CodeQL static analysis remediation.
+- **Comprehensive Java 8 LTS Security & CVE Remediation (98 CVEs newly addressed):** Backports across 8 Intersoft Java 8 LTS dependency forks (`com.intsof.lts.*` and `org.apache.derby:10.14.2.1`), retirement of EOL/insecure libraries (Apache SOAP, Commons HttpClient 3.1, OWASP ESAPI, Spring LDAP / `perc-secure-membership`, Jasypt, Jackrabbit JCR Commons, AntiSamy, `json-lib`, `jettison`, `rhino`, `jtds`, `javafaker`), proactive runtime hardening (`CVE-2026-114938` Base64 intrinsic mitigation, `T2.1`–`T2.20`, TLS weak-cipher removal), and broad CodeQL static analysis remediation.
 - **MySQL 8 Support (CMS & DTS):** Ships MySQL Connector/J `8.4.0` (and MariaDB Connector/J `3.5.11` for DTS), purges legacy MySQL 5.1.x connectors on install/upgrade, and rewrites legacy `com.mysql.jdbc.Driver` datasource references.
 - **UI, Reporting & Widget Stability:** Asynchronous asset reports with job status polling, Reports gadget UX safety improvements, EC2 IMDSv2 support, responsive theme decoration grid fixes, and dozens of widget/DTS/WebUI bug fixes backed by an expanded Playwright QA suite.
 
@@ -106,7 +106,7 @@ Installations upgraded from earlier 8.1.x releases could retain legacy MySQL Con
 
 ## Security Updates & CVEs Addressed
 
-PercussionCMS v8.1.8 addresses **108 unique CVEs** (see [CVE_SUMMARY_v8.1.8.md](CVE_SUMMARY_v8.1.8.md) for the complete per-CVE table):
+PercussionCMS v8.1.8 newly addresses **98 unique CVEs** (see [CVE_SUMMARY_v8.1.8.md](CVE_SUMMARY_v8.1.8.md) for the complete per-CVE table and excluded/documented-exception notes):
 
 ### 1. Intersoft Java 8 LTS Fork Backports (65 CVEs, Epic `#299` / PR `#323`)
 
@@ -132,26 +132,25 @@ To eliminate Maven Dependabot advisories while preserving Java 8 compatibility (
 - **Jasypt Retired (`#120`, `#122`):** Replaced `jasypt:1.9.3` (`CVE-2019-17234`) with Spring Security Crypto `DelegatingPasswordEncoder`.
 - **Additional EOL Replacements:** `json-lib` → Jackson (`#140`–`#150`), `jettison` → Jackson (`#112`, `#126`), `rhino` → Nashorn (`#185`), `jtds` → `mssql-jdbc` (`#179`), `sanselan` → Java shim (`#189`), `commons-collections:3.2.2` → `commons-collections4:4.5.0` (`#87`, `#177`), `commons-lang:2.6` → `commons-lang3:3.20.0` (`#85`, with `com.intsof.lts.commons:commons-lang:2.6.1` retained for Shindig), `javafaker` removed (`#99`, `#101`), `shiro-web` removed and banned (`#300`).
 
-### 3. Direct Security Dependency Upgrades (14 CVEs)
+### 3. Direct Security Dependency Upgrades (12 CVEs)
 
 - **Netty** `4.1.136.Final` → `4.1.137.Final` (`CVE-2026-75595`, `CVE-2026-75596`, `#245`)
 - **Guava** `33.7.1-jre` → `33.7.2-jre` (`CVE-2026-102554`, `#300`)
 - **ZooKeeper** `3.7.2` → `3.8.8` (`CVE-2024-23944`, `#300`)
 - **Jakarta EL** `javax.el:3.0.0` → `jakarta.el:3.0.4` (`CVE-2021-28170`, `#300`)
-- **Hibernate Validator** `6.2.3.Final` → `6.2.6.Final` (`CVE-2025-35036`, `CVE-2023-1932`, `#224`, `#300`)
 - **Web Asset Dependencies (`#246`):** `lodash` `^4.18.1` (`CVE-2025-13465`, `CVE-2026-2950`, `CVE-2026-4800`), `requirejs` `^2.3.8` (`CVE-2024-38999`), `jquery-validation` `1.22.1` (`CVE-2025-3573`), `browserstack-runner` `~0.9.4` (`CVE-2026-49143`, `CVE-2026-49144`).
 
-### 4. Proactive Runtime & Configuration Hardening (21 CVEs)
+### 4. Proactive Runtime & Configuration Hardening (13 CVEs)
 
 - **HotSpot Base64 Intrinsics (`CVE-2026-114938` "Java4Shell", `#289`):** Shipped `-XX:+IgnoreUnrecognizedVMOptions -XX:-UseBASE64Intrinsics` across CMS Jetty and DTS Tomcat/Procrun startup scripts, verified by `Base64IntrinsicsConfigAuditTest`.
 - **ActiveMQ (`CVE-2023-46604`, `CVE-2025-27533`):** In-VM `vm://localhost` transport only (`<transportConnectors/>` empty) with `simpleAuthenticationPlugin`.
 - **Tomcat 9 (`CVE-2020-1938` Ghostcat, `#132`):** `SecurityListener` enabled, `allowedRequestAttributesPattern` configured, AJP stripped.
-- **Xerces JAXP (`CVE-2013-4002`, `CVE-2023-39978`, `CVE-2024-34447`, `#136`):** `PSDocumentBuilderFactoryImpl` & `PSTransformerFactoryImpl` enforce `disallow-doctype-decl=true` and `FEATURE_SECURE_PROCESSING`.
-- **Hibernate ORM & Validator (`CVE-2019-14900`, `CVE-2020-25638`, `CVE-2026-0603`, `CVE-2019-10219`, `CVE-2020-10693`, `#224`):** `literal_handling_mode=bind`, `use_sql_comments=false`, `ResourceBundleMessageInterpolator` in `META-INF/validation.xml`, `containsUnsafeIdentifierChar` guard, and `HibernateConfigAuditTest`.
+- **Xerces JAXP (`CVE-2013-4002`, `#136`):** `PSDocumentBuilderFactoryImpl` & `PSTransformerFactoryImpl` enforce `disallow-doctype-decl=true` and `FEATURE_SECURE_PROCESSING`.
+- **Hibernate ORM (`CVE-2019-14900`, `CVE-2020-25638`, `CVE-2026-0603`, `#224`):** `literal_handling_mode=bind`, `use_sql_comments=false`, `containsUnsafeIdentifierChar` guard, and `HibernateConfigAuditTest`.
 - **Commons BeanUtils (`CVE-2014-0114`, `#110`):** `PSBeanUtilsSafe` blocking `class`/`classLoader` properties.
 - **Commons Collections (`CVE-2015-6420`, `CVE-2015-7501`, `#177`):** `-Dorg.apache.commons.collections.enableUnsafeSerialization=false` at JVM startup.
 - **MyFaces (`CVE-2010-2057`, `CVE-2011-4367`, `#157`):** `PSEnsureMyFacesSecret` startup process (`SECRET`, `COMPRESS_VIEW_STATE=false`, `strict_jar_in_filesystem=true`).
-- **Spring Security (`CVE-2020-5407`, `CVE-2020-5408`, `CVE-2021-22112`, `CVE-2022-22976`, `#165`) & Security Headers (`#95`, `#97`):** `PSSecurityHeadersFilter` (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) and documented DTS `security.xml` firewall rules.
+- **Security Headers & Firewall Documentation (`#95`, `#97`, `#165`):** Added `PSSecurityHeadersFilter` (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) and documented legacy-client `StrictHttpFirewall` exceptions in DTS `security.xml`.
 - **Tika / POI / PDFBox / XStream / Commons FileUpload & Compress (`#83`, `#90`, `#93`, `#106`, `#108`, `#128`, `#130`, `#138`, `#173`, `#175`):** Size/memory caps, `ZipSlipGuard`, and explicit class/parser allowlists.
 
 ### 5. CodeQL Static Analysis Remediation (`#8`–`#10`, `#32`–`#46`, `#50`–`#63`, `#70`, `#323`)

@@ -2,7 +2,7 @@
 
 ## Overview
 
-PercussionCMS **v8.1.8** delivers comprehensive Java 8 LTS security remediation (**108 unique CVEs addressed** across LTS dependency backports, EOL library retirements, direct upgrades, and runtime hardening), **MySQL 8** out-of-the-box authentication support, asynchronous asset reporting, and extensive widget, Delivery Tier (DTS), and WebUI stability fixes. Full compatibility with **Java 8 (JDK 1.8.0)** is maintained.
+PercussionCMS **v8.1.8** delivers comprehensive Java 8 LTS security remediation (**98 unique CVEs newly addressed** across LTS dependency backports, EOL library retirements, direct upgrades, and runtime hardening), **MySQL 8** out-of-the-box authentication support, asynchronous asset reporting, and extensive widget, Delivery Tier (DTS), and WebUI stability fixes. Full compatibility with **Java 8 (JDK 1.8.0)** is maintained.
 
 ---
 
@@ -36,7 +36,7 @@ PercussionCMS **v8.1.8** delivers comprehensive Java 8 LTS security remediation 
 
 ## Security Updates & CVEs Addressed
 
-**108 unique CVEs** were addressed across four layers:
+**98 unique CVEs** were newly addressed across four layers:
 
 ### Intersoft Java 8 LTS Fork Backports (65 CVEs, `#323`)
 
@@ -55,10 +55,10 @@ Backported upstream 2024–2026 CVE patches while maintaining JDK 1.8.0 compatib
 
 - Retired `perc-secure-membership` / `webapps/secure` (`spring-ldap-core`: `CVE-2026-41720`, `CVE-2023-46527`), `jackrabbit-jcr-commons` (`CVE-2025-58782`), legacy Apache `soap:soap` (`CVE-2022-40705`, `CVE-2022-45378`), `commons-httpclient:3.1` → `httpclient5:5.6.3` (`CVE-2012-5783`), OWASP `esapi` / `commons-configuration:1.10` → `owasp.encoder:1.4.0` (`CVE-2025-46392`), `jasypt` (`CVE-2019-17234`), `antisamy`, `shiro-web`, `json-lib`, `jettison`, `rhino`, `jtds`, `commons-collections:3.2.2`, and `javafaker`.
 
-### Direct Dependency Upgrades (14 CVEs) & Proactive Runtime Hardening (21 CVEs)
+### Direct Dependency Upgrades (12 CVEs) & Proactive Runtime Hardening (13 CVEs)
 
-- **Upgrades:** Netty `4.1.137.Final` (`CVE-2026-75595`, `CVE-2026-75596`), Guava `33.7.2-jre` (`CVE-2026-102554`), ZooKeeper `3.8.8` (`CVE-2024-23944`), Jakarta EL `3.0.4` (`CVE-2021-28170`), Hibernate Validator `6.2.6.Final` (`CVE-2025-35036`, `CVE-2023-1932`), and web assets (`lodash` `^4.18.1`, `requirejs` `^2.3.8`, `jquery-validation` `1.22.1`, `browserstack-runner` `~0.9.4`).
-- **Runtime Hardening:** Added `-XX:+IgnoreUnrecognizedVMOptions -XX:-UseBASE64Intrinsics` defaults for `CVE-2026-114938` ("Java4Shell", `#289`); hardened ActiveMQ (`CVE-2023-46604`, `CVE-2025-27533`), Tomcat 9 (`CVE-2020-1938`), Xerces JAXP (`CVE-2013-4002`, `CVE-2023-39978`, `CVE-2024-34447`), Hibernate ORM/Validator (`CVE-2019-14900`, `CVE-2020-25638`, `CVE-2026-0603`, `CVE-2019-10219`, `CVE-2020-10693`), Commons BeanUtils (`CVE-2014-0114`), Commons Collections (`CVE-2015-6420`, `CVE-2015-7501`), MyFaces (`CVE-2010-2057`, `CVE-2011-4367`), and Spring Security (`CVE-2020-5407`, `CVE-2020-5408`, `CVE-2021-22112`, `CVE-2022-22976`).
+- **Upgrades:** Netty `4.1.137.Final` (`CVE-2026-75595`, `CVE-2026-75596`), Guava `33.7.2-jre` (`CVE-2026-102554`), ZooKeeper `3.8.8` (`CVE-2024-23944`), Jakarta EL `3.0.4` (`CVE-2021-28170`), and web assets (`lodash` `^4.18.1`, `requirejs` `^2.3.8`, `jquery-validation` `1.22.1`, `browserstack-runner` `~0.9.4`).
+- **Runtime Hardening:** Added `-XX:+IgnoreUnrecognizedVMOptions -XX:-UseBASE64Intrinsics` defaults for `CVE-2026-114938` ("Java4Shell", `#289`); hardened ActiveMQ (`CVE-2023-46604`, `CVE-2025-27533`), Tomcat 9 (`CVE-2020-1938`), Xerces JAXP (`CVE-2013-4002`), Hibernate ORM (`CVE-2019-14900`, `CVE-2020-25638`, `CVE-2026-0603`), Commons BeanUtils (`CVE-2014-0114`), Commons Collections (`CVE-2015-6420`, `CVE-2015-7501`), and MyFaces (`CVE-2010-2057`, `CVE-2011-4367`).
 - **CodeQL Remediation:** Closed Java and JavaScript static-analysis alerts across SQLi, XSS/DOM-XSS, Path Injection, ZipSlip, SSRF, XXE, Unsafe Deserialization, LDAP Injection, ReDoS, Open Redirect, and Insecure TrustManager/Hostname Verification.
 
 ---
