@@ -49,7 +49,9 @@ public class PSSearchIndexQueueShutdownTest {
         "PSSearchIndexQueue must not have class-level @Transactional",
         PSSearchIndexQueue.class.isAnnotationPresent(Transactional.class));
 
-    String[] nonTransactionalMethods = {"waitForPoll", "pollNow", "isShutdown", "shutdown"};
+    String[] nonTransactionalMethods = {
+      "waitForPoll", "pollNow", "isShutdown", "shutdown", "resetShutdown"
+    };
     for (String name : nonTransactionalMethods) {
       Method m = findMethodByName(PSSearchIndexQueue.class, name);
       assertNotNull("Expected method " + name, m);
@@ -298,6 +300,26 @@ public class PSSearchIndexQueueShutdownTest {
     assertTrue(
         "Expected SEARCH_INDEX_STATUS_CHANGE to be published on worker exit",
         statusChanges.get() > statusChangesBeforeExit);
+  }
+
+  @Test(timeout = 5000L)
+  public void waitForPollReturnsImmediatelyWhenShutdownAlreadyAsserted() throws Exception {
+    PSSearchIndexQueue queue = new PSSearchIndexQueue();
+    queue.shutdown();
+    assertTrue("Expected shutdown to be asserted", queue.isShutdown());
+
+    long startMs = System.currentTimeMillis();
+    queue.waitForPoll(60_000L);
+    long elapsedMs = System.currentTimeMillis() - startMs;
+
+    assertTrue(
+        "Expected waitForPoll to return immediately when shutdown is asserted, took "
+            + elapsedMs
+            + "ms",
+        elapsedMs < 1000L);
+
+    queue.resetShutdown();
+    assertFalse("Expected resetShutdown to clear shutdown flag", queue.isShutdown());
   }
 
   private static String dumpFtsThreads() {

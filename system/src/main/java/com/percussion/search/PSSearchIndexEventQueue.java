@@ -189,6 +189,7 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
       if (m_run || (m_queueThread != null && m_queueThread.isAlive()))
         throw new IllegalStateException("Index queue is already running");
 
+      m_queueService.resetShutdown();
       PSConsole.printMsg(QUEUE_THREAD_NAME, "Initializing index queue");
 
       m_queueThread =
@@ -292,26 +293,34 @@ public class PSSearchIndexEventQueue implements IPSEditorChangeListener, IPSHand
 
     PSConsole.printMsg(QUEUE_THREAD_NAME, "Shutting down index queue");
 
-    // now wait for queue processing thread to finish any current work (bounded)
+    // Wake any idle pause/backoff wait without interrupting in-flight Lucene/file I/O,
+    // then join the worker thread outside m_runMonitor so shutdown() does not return while
+    // the thread is still alive.
+    Thread qt;
     synchronized (m_runMonitor) {
-      // Wake any idle pause/backoff wait without interrupting in-flight Lucene/file I/O.
       m_runMonitor.notifyAll();
+      qt = m_queueThread;
+    }
+
+    if (qt != null) {
       long deadline = System.currentTimeMillis() + 30_000L;
-      while (m_run && m_queueThread != null && m_queueThread.isAlive()) {
+      while (qt.isAlive()) {
         long remaining = deadline - System.currentTimeMillis();
         if (remaining <= 0) {
           log.warn("Timed out waiting for search index queue thread to stop");
           break;
         }
         try {
-          m_runMonitor.wait(Math.min(5000L, remaining));
+          qt.join(remaining);
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
           break;
         }
       }
+    }
 
-      boolean workerStopped = (m_queueThread == null || !m_queueThread.isAlive());
+    synchronized (m_runMonitor) {
+      boolean workerStopped = (qt == null || !qt.isAlive());
       if (workerStopped) {
         if (m_run || m_shutdown) {
           m_run = false;
