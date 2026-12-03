@@ -70,6 +70,7 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.CompareToBuilder;
@@ -169,11 +170,11 @@ public class PSSearchService implements IPSSearchService {
       // Lucene search
       List<Integer> contentIdList =
           searchHandler.searchAndGetContentIdsForSearchByStatus(request, search);
-      List<Integer> newContentIdList = new ArrayList<>();
+      Set<Integer> recycledIds = recycleService.findRecycledIds(contentIdList);
+      List<Integer> newContentIdList = new ArrayList<>(contentIdList.size());
 
       for (Integer contentID : contentIdList) {
-
-        if (!recycleService.isInRecycler(contentID.toString())) newContentIdList.add(contentID);
+        if (!recycledIds.contains(contentID)) newContentIdList.add(contentID);
       }
 
       return newContentIdList;
@@ -194,8 +195,11 @@ public class PSSearchService implements IPSSearchService {
   @Override
   public PSPagedItemPropertiesList getExtendedSearchResults(PSSearchCriteria criteria)
       throws PSSearchServiceException {
+    long totalStartNs = System.nanoTime();
     List<Integer> contentIds = searchForIds(criteria);
+    long afterSearchNs = System.nanoTime();
     List<IPSItemEntry> allItemEntries = getSortedEntries(criteria, contentIds);
+    long afterSortNs = System.nanoTime();
     Integer resultingStartIndex = 1;
     Integer startIndex = criteria.getStartIndex() == null ? 1 : criteria.getStartIndex();
 
@@ -229,6 +233,35 @@ public class PSSearchService implements IPSSearchService {
         log.warn(PSExceptionUtils.getMessageForLog(e));
         log.debug(PSExceptionUtils.getDebugMessageForLog(e));
       }
+    }
+
+    long endNs = System.nanoTime();
+    long searchMs = (afterSearchNs - totalStartNs) / 1_000_000L;
+    long sortMs = (afterSortNs - afterSearchNs) / 1_000_000L;
+    long propsMs = (endNs - afterSortNs) / 1_000_000L;
+    long totalMs = (endNs - totalStartNs) / 1_000_000L;
+    if (totalMs >= 5000L) {
+      log.warn(
+          "Slow extendedSearch: query='{}', hits={}, pageSize={}, returned={}, totalMs={} (searchMs={}, sortMs={}, propsMs={})",
+          criteria.getQuery(),
+          allItemEntries.size(),
+          pagedItemEntries.size(),
+          itemsInPage.size(),
+          totalMs,
+          searchMs,
+          sortMs,
+          propsMs);
+    } else {
+      log.debug(
+          "extendedSearch: query='{}', hits={}, pageSize={}, returned={}, totalMs={} (searchMs={}, sortMs={}, propsMs={})",
+          criteria.getQuery(),
+          allItemEntries.size(),
+          pagedItemEntries.size(),
+          itemsInPage.size(),
+          totalMs,
+          searchMs,
+          sortMs,
+          propsMs);
     }
 
     return new PSPagedItemPropertiesList(itemsInPage, allItemEntries.size(), resultingStartIndex);
@@ -300,11 +333,11 @@ public class PSSearchService implements IPSSearchService {
 
       // Lucene search
       List<Integer> contentIdList = searchHandler.searchAndGetContentIds(request, search);
-      List<Integer> newContentIdList = new ArrayList<>();
+      Set<Integer> recycledIds = recycleService.findRecycledIds(contentIdList);
+      List<Integer> newContentIdList = new ArrayList<>(contentIdList.size());
 
       for (Integer contentID : contentIdList) {
-
-        if (!recycleService.isInRecycler(contentID.toString())) newContentIdList.add(contentID);
+        if (!recycledIds.contains(contentID)) newContentIdList.add(contentID);
       }
 
       return newContentIdList;

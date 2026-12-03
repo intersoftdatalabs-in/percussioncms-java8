@@ -20,7 +20,7 @@
  */
 (function($)
 {
-    var EXTENDED_SEARCH_TIMEOUT_MS = 30000;
+    var EXTENDED_SEARCH_TIMEOUT_MS = 60000;
 
     $.PercSearchService =
     {

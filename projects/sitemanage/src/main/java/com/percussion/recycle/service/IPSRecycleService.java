@@ -20,7 +20,10 @@ package com.percussion.recycle.service;
 import com.percussion.share.data.IPSItemSummary;
 import com.percussion.share.service.IPSDataService;
 import com.percussion.utils.guid.IPSGuid;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** @author chriswright */
 public interface IPSRecycleService {
@@ -60,4 +63,23 @@ public interface IPSRecycleService {
    * @return true if guid is in the recycler, false if not
    */
   boolean isInRecycler(IPSGuid guid);
+
+  /**
+   * Batch-checks which of the supplied content IDs are currently in the Recycler.
+   *
+   * @param contentIds content IDs to check, may be {@code null} or empty.
+   * @return unmodifiable or mutable set of content IDs present in the Recycler, never {@code null}.
+   */
+  default Set<Integer> findRecycledIds(Collection<Integer> contentIds) {
+    Set<Integer> recycled = new HashSet<>();
+    if (contentIds == null || contentIds.isEmpty()) {
+      return recycled;
+    }
+    for (Integer id : contentIds) {
+      if (id != null && isInRecycler(id.toString())) {
+        recycled.add(id);
+      }
+    }
+    return recycled;
+  }
 }

@@ -24,17 +24,24 @@ import com.fasterxml.jackson.core.JsonGenerationException;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.jaxrs.json.JacksonJaxbJsonProvider;
+import com.percussion.recycle.service.IPSRecycleService;
+import com.percussion.recycle.service.impl.PSRecycleService;
 import com.percussion.searchmanagement.data.PSSearchCriteria;
+import com.percussion.share.data.IPSItemSummary;
 import com.percussion.share.data.PSItemProperties;
 import com.percussion.share.data.PSPagedItemPropertiesList;
+import com.percussion.share.service.IPSDataService;
 import com.percussion.share.validation.PSErrors;
 import com.percussion.share.web.service.PSJsonProcessingExceptionMapper;
 import com.percussion.sitemanage.json.JacksonContextResolver;
+import com.percussion.utils.guid.IPSGuid;
 import java.io.ByteArrayOutputStream;
 import java.lang.annotation.Annotation;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.MultivaluedHashMap;
 import javax.ws.rs.core.Response;
@@ -142,6 +149,66 @@ public class PSSearchRestServiceTest {
     assertEquals(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), response.getStatus());
     assertNotNull(response.getEntity());
     assertTrue(response.getEntity() instanceof PSErrors);
+  }
+
+  @Test
+  public void testFindRecycledIdsDefaultMethodHandlesNullEmptyAndRecycledIds() {
+    IPSRecycleService stub =
+        new IPSRecycleService() {
+          @Override
+          public void recycleItem(int dependentId) {}
+
+          @Override
+          public void recycleFolder(IPSGuid guid) {}
+
+          @Override
+          public void restoreItem(String guid) {}
+
+          @Override
+          public void restoreFolder(String guid) {}
+
+          @Override
+          public List<IPSItemSummary> findChildren(String path) {
+            return Collections.emptyList();
+          }
+
+          @Override
+          public IPSItemSummary findItem(String path)
+              throws IPSDataService.DataServiceLoadException {
+            return null;
+          }
+
+          @Override
+          public boolean isInRecycler(String guid) {
+            return "102".equals(guid) || "104".equals(guid);
+          }
+
+          @Override
+          public boolean isNavInRecycler(String guid) {
+            return isInRecycler(guid);
+          }
+
+          @Override
+          public boolean isInRecycler(IPSGuid guid) {
+            return isInRecycler(guid.toString());
+          }
+        };
+
+    assertTrue(stub.findRecycledIds(null).isEmpty());
+    assertTrue(stub.findRecycledIds(Collections.emptyList()).isEmpty());
+
+    Set<Integer> recycled = stub.findRecycledIds(Arrays.asList(101, 102, null, 103, 104, 102));
+    assertEquals(2, recycled.size());
+    assertTrue(recycled.contains(102));
+    assertTrue(recycled.contains(104));
+  }
+
+  @Test
+  public void testPSRecycleServiceFindRecycledIdsReturnsEmptyOnNullOrEmptyWithoutDb() {
+    PSRecycleService service = new PSRecycleService(null, null, null, null, null, null);
+    assertTrue(service.findRecycledIds(null).isEmpty());
+    assertTrue(service.findRecycledIds(Collections.emptyList()).isEmpty());
+    assertTrue(service.findRecycledIds(Collections.singletonList((Integer) null)).isEmpty());
   }
 
   private PSItemProperties createFullItemProperties() {

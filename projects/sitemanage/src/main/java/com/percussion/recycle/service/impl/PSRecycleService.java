@@ -658,6 +658,46 @@ public class PSRecycleService implements IPSRecycleService {
     return ret;
   }
 
+  @Override
+  public Set<Integer> findRecycledIds(Collection<Integer> contentIds) {
+    if (contentIds == null || contentIds.isEmpty()) {
+      return Collections.emptySet();
+    }
+
+    List<Integer> uniqueIds = new ArrayList<>(new HashSet<>(contentIds));
+    uniqueIds.removeIf(id -> id == null);
+    if (uniqueIds.isEmpty()) {
+      return Collections.emptySet();
+    }
+
+    Set<Integer> recycledIds = new HashSet<>();
+    PSRelationshipProcessor relProc = PSRelationshipProcessor.getInstance();
+    final int chunkSize = 500;
+    for (int i = 0; i < uniqueIds.size(); i += chunkSize) {
+      List<Integer> chunk = uniqueIds.subList(i, Math.min(i + chunkSize, uniqueIds.size()));
+      PSRelationshipFilter filter = new PSRelationshipFilter();
+      filter.setDependentIds(chunk);
+      filter.setCommunityFiltering(false);
+      filter.setCategory(PSRelationshipFilter.FILTER_CATEGORY_RECYCLED);
+      try {
+        PSRelationshipSet relSet = relProc.getRelationships(filter);
+        for (Object obj : relSet) {
+          PSRelationship rel = (PSRelationship) obj;
+          if (rel.getDependent() != null) {
+            recycledIds.add(rel.getDependent().getId());
+          }
+        }
+      } catch (PSCmsException e) {
+        log.warn(
+            "Unable to batch-confirm recycled items (chunk size {}), assuming not recycled. {}",
+            chunk.size(),
+            PSExceptionUtils.getMessageForLog(e));
+        log.debug("Batch recycler check failed with:", e);
+      }
+    }
+    return recycledIds;
+  }
+
   /**
    * * Returns a boolean indicating if the specified guid is in the Recycler.
    *
