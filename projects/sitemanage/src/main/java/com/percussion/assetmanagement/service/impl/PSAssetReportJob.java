@@ -112,6 +112,8 @@ public class PSAssetReportJob extends PSAsyncJob {
       setStatusMessage("Running " + reportType + " report");
       List<String> report = buildReport(reportType);
       if (isCancelled()) {
+        setStatusMessage("Report cancelled: " + reportType);
+        setStatus(ABORT_STATUS);
         return;
       }
       setStatus(70);
@@ -123,6 +125,14 @@ public class PSAssetReportJob extends PSAsyncJob {
     } catch (Exception e) {
       log.error("Error running asset report job: {}", PSExceptionUtils.getMessageForLog(e));
       log.debug(PSExceptionUtils.getDebugMessageForLog(e));
+      try {
+        sendFailureMail(reportType, toAddress, e);
+      } catch (Exception mailEx) {
+        log.error(
+            "Error sending report failure notification: {}",
+            PSExceptionUtils.getMessageForLog(mailEx));
+        log.debug(PSExceptionUtils.getDebugMessageForLog(mailEx));
+      }
       setStatusMessage("Report failed: " + e.getMessage());
       setStatus(ABORT_STATUS);
     } finally {
@@ -207,5 +217,22 @@ public class PSAssetReportJob extends PSAsyncJob {
       body = "Please find attached the Report";
     }
     PSWorkFlowUtils.sendMailWithAttachment(tempFile, subject, body, toAddress);
+  }
+
+  /**
+   * Sends a failure notification so requesters who left the gadget still learn the report did not
+   * run. Mirrors the legacy error path: same subject, error details plus a contact prompt, no
+   * attachment.
+   */
+  private void sendFailureMail(String reportType, String toAddress, Exception cause)
+      throws Exception {
+    String subject = "Report :" + reportType + " Generated";
+    StringBuilder body = new StringBuilder("Error occurred while generating ");
+    body.append(reportType).append(" report");
+    if (cause != null && cause.getMessage() != null) {
+      body.append(": ").append(cause.getMessage());
+    }
+    body.append("\nPlease contact System Administrator");
+    PSWorkFlowUtils.sendMailWithAttachment(null, subject, body.toString(), toAddress);
   }
 }

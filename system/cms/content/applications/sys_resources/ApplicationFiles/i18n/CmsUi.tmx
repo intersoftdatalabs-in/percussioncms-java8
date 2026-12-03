@@ -15621,6 +15621,16 @@ Documentación' href='https://percussioncmshelp.intsof.com/'&gt;percussioncmshel
 		<seg>Crear solicitud de informe generada con éxito</seg>
 	</tuv>
 </tu>
+<tu tuid="perc.ui.reports.gadget@Report Tracking Timed Out">
+	<prop type="sectionname" xml:lang="en-us">Report tracking timed out</prop>
+	<note xml:lang="en-us"></note>
+	<tuv xml:lang="en-us">
+		<seg>Report tracking timed out</seg>
+	</tuv>
+	  <tuv xml:lang="es">
+		<seg>Se agotó el tiempo de seguimiento del informe</seg>
+	</tuv>
+</tu>
 <tu tuid="perc.ui.google.setup.gadget@Connect Google">
 	<prop type="sectionname" xml:lang="en-us">Connect to Google</prop>
 	<note xml:lang="en-us"></note>

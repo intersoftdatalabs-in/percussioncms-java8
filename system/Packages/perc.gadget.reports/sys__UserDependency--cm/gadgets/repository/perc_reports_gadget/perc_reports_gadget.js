@@ -190,6 +190,12 @@ function pollReportJob(jobId, reportType, attempt, consecutiveErrors) {
     var maxAttempts = 200;
     var maxConsecutiveErrors = 3;
     if (attempt > maxAttempts) {
+        // Polling budget spent: say so explicitly so this is not mistaken for a failed report.
+        // The job may still complete and email the report afterwards.
+        var timeoutTitle = I18N.message("perc.ui.reports.gadget@Reports");
+        var timeoutMsg = I18N.message("perc.ui.reports.gadget@Report Tracking Timed Out")+`'${reportType}' (job #${jobId})`;
+        showReportAlert(timeoutMsg, false);
+        showReportModal(timeoutTitle, timeoutMsg, false);
         return;
     }
     var onPollError = function() {
