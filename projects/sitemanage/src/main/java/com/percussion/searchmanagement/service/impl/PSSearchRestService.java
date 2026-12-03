@@ -164,11 +164,13 @@ public class PSSearchRestService {
         checkAndThrowValidationException(e, criteria);
       } catch (PSValidationException ve) {
         throw new WebApplicationException(ve);
+      } catch (PSSearchServiceException se) {
+        log.error(
+            "Extended search failed for query='{}': {}",
+            criteria != null ? criteria.getQuery() : null,
+            PSExceptionUtils.getMessageForLog(se));
+        throw se;
       }
-      log.error(
-          "Extended search failed for query='{}': {}",
-          criteria != null ? criteria.getQuery() : null,
-          PSExceptionUtils.getMessageForLog(e));
       throw e;
     } catch (RuntimeException e) {
       log.error(
