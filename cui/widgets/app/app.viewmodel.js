@@ -69,7 +69,14 @@ define(['knockout','pubsub', 'utils'], function(ko,PubSub, utils) {
         PubSub.subscribe("Search Executed", function(msg,criteria){
             self.searchSection.enabled(true);
             self.searchSection.info(criteria);
-            self.selectedSection(self.searchSection);
+            if (self.selectedSection() === self.searchSection) {
+                PubSub.publish("TabChanged", {
+                    "name": self.searchSection.name,
+                    "info": self.searchSection.info()
+                });
+            } else {
+                self.selectedSection(self.searchSection);
+            }
         });
         //******************//
         //*****Initialization Code**********//
