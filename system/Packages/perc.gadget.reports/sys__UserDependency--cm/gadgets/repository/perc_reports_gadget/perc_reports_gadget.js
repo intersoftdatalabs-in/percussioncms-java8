@@ -47,9 +47,27 @@ function displayAvailableReports() {
 }
 
 function bindReportEvents() {
-    $('.perc-generate-report').on('click', function() {
+    $('.perc-generate-report').off('click.percReport').on('click.percReport', function() {
+        // Prevent double-submit while a report request is in flight
+        if ($(this).prop('disabled')) {
+            return;
+        }
         processReport(this);
     });
+}
+
+function setReportsBusy(busy, activeButton) {
+    var buttons = $('.perc-generate-report');
+    if (busy) {
+        buttons.prop('disabled', true).addClass('perc-report-disabled').attr('aria-disabled', 'true');
+        if (activeButton) {
+            $(activeButton).addClass('perc-report-active');
+        }
+        $('#percReportGadgetTarget').attr('aria-busy', 'true');
+    } else {
+        buttons.prop('disabled', false).removeClass('perc-report-disabled perc-report-active').removeAttr('aria-disabled');
+        $('#percReportGadgetTarget').removeAttr('aria-busy');
+    }
 }
 
 function processReport(eventObject) {
@@ -57,6 +75,7 @@ function processReport(eventObject) {
     percJQuery.perc_ChangeUserEmailDialog.openDialogIfEmptyEmail();
     currentReportType = $(eventObject).data('perc-report-type');
     currentReportEndpoint = $(eventObject).data('perc-report-endpoint');
+    setReportsBusy(true, eventObject);
     path = constructPath(currentReportEndpoint);
     requestReport(path);
 }
@@ -67,15 +86,30 @@ function constructPath(endpoint) {
 }
 
 function requestReport(path) {
-    PercServiceUtils.makeRequest(path, 'GET', false, requestReportCallback);
+    // 9th arg is abortCallback: makeRequest only invokes it (not the normal
+    // callback) on network abort / XHR status 0. Without it buttons stay disabled.
+    PercServiceUtils.makeRequest(path, 'GET', false, requestReportCallback, null, null, null, null, requestReportAborted);
+}
+
+function requestReportAborted() {
+    // Route aborts through the error path so buttons re-enable and user can retry.
+    requestReportCallback('error', {aborted: true});
 }
 
 function requestReportCallback(status, result) {
+    setReportsBusy(false);
+    // Keep modal titles short: alert_dialog sizes width as title.length * 35,
+    // so the full-sentence Report Problem string (~1400px) overflows small viewports.
+    var modalTitle = I18N.message("perc.ui.reports.gadget@Reports");
     if (status == 'error') {
-        showReportAlert(I18N.message("perc.ui.reports.gadget@Report Problem")+`'${currentReportType}'`);
+        var errMsg = I18N.message("perc.ui.reports.gadget@Report Problem")+`'${currentReportType}'`;
+        showReportAlert(errMsg, false);
+        showReportModal(modalTitle, errMsg, false);
     }
     else {
-        showReportAlert(I18N.message("perc.ui.reports.gadget@Report Successful")+`'${currentReportType}'`);
+        var okMsg = I18N.message("perc.ui.reports.gadget@Report Successful")+`'${currentReportType}'`;
+        showReportAlert(okMsg, true);
+        showReportModal(modalTitle, okMsg, true);
     }
 }
 
@@ -95,11 +129,51 @@ function saveData(data) {
 
 }
 
-function showReportAlert(message) {
-    $('#percReportAlertTarget').fadeOut('fast', function() {
-        $('#percReportAlertTarget').text(message);
-        $('#percReportAlertTarget').fadeIn('fast');
+function showReportAlert(message, isSuccess) {
+    var target = $('#percReportAlertTarget');
+    target.stop(true, true);
+    target.removeClass('perc-report-success perc-report-error');
+    target.addClass(isSuccess ? 'perc-report-success' : 'perc-report-error');
+    target.attr('role', 'status').attr('aria-live', 'polite');
+    target.fadeOut('fast', function() {
+        target.text(message);
+        target.fadeIn('fast');
     });
+}
+
+function showReportModal(title, message, isSuccess) {
+    try {
+        var utils = (typeof percJQuery !== 'undefined' && percJQuery.perc_utils) ? percJQuery.perc_utils : null;
+        if (utils && typeof utils.alert_dialog === 'function') {
+            utils.alert_dialog({
+                title: title,
+                content: $('<div/>').addClass(isSuccess ? 'perc-report-modal-success' : 'perc-report-modal-error').text(message)
+            });
+            return;
+        }
+        var dlg = $('#percReportModalTarget');
+        if (!dlg.length) {
+            dlg = $('<div id="percReportModalTarget" role="alertdialog" aria-modal="true"></div>').appendTo('body');
+        }
+        dlg.text(message);
+        if (typeof dlg.perc_dialog === 'function') {
+            dlg.perc_dialog({
+                title: title,
+                modal: true,
+                resizable: false,
+                percButtons: {
+                    'Ok': {
+                        click: function() { dlg.dialog('close'); },
+                        id: 'perc-report-modal-ok'
+                    }
+                }
+            });
+        } else if (typeof dlg.dialog === 'function') {
+            dlg.dialog({title: title, modal: true, buttons: {Ok: function() { $(this).dialog('close'); }}});
+        }
+    } catch (e) {
+        // Inline alert above remains as fallback
+    }
 }
 
 function createFileDate() {
