@@ -1636,6 +1636,12 @@ http://cxf.apache.org/schemas/jaxrs.xsd">
             <ref bean="userService"/>
         </property>
     </bean>
+    <bean id="assetReportJob" class="com.percussion.assetmanagement.service.impl.PSAssetReportJob"
+          scope="prototype">
+        <property name="assetService">
+            <ref bean="assetService"/>
+        </property>
+    </bean>
     <bean id="analyticsProviderQueryHandler"
           class="com.percussion.analytics.service.impl.google.PSGoogleAnalyticsProviderQueryHandler">
         <constructor-arg>

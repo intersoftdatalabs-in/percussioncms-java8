@@ -107,10 +107,136 @@ function requestReportCallback(status, result) {
         showReportModal(modalTitle, errMsg, false);
     }
     else {
-        var okMsg = I18N.message("perc.ui.reports.gadget@Report Successful")+`'${currentReportType}'`;
-        showReportAlert(okMsg, true);
-        showReportModal(modalTitle, okMsg, true);
+        var jobId = extractJobId(result);
+        // Capture per-job so a second report started while polling does not relabel this one.
+        var reportType = currentReportType;
+        if (jobId) {
+            var startedMsg = I18N.message("perc.ui.reports.gadget@Report Successful")+`'${reportType}'`;
+            showReportAlert(startedMsg + ' (job #' + jobId + ')', true);
+            pollReportJob(jobId, reportType, 0, 0);
+        } else {
+            // Old server without jobId: keep previous immediate confirmation.
+            var okMsg = I18N.message("perc.ui.reports.gadget@Report Successful")+`'${reportType}'`;
+            showReportAlert(okMsg, true);
+            showReportModal(modalTitle, okMsg, true);
+        }
     }
+}
+
+function parseJsonData(data) {
+    if (typeof data === 'string') {
+        try {
+            return JSON.parse(data);
+        } catch (e) {
+            return null;
+        }
+    }
+    return data;
+}
+
+function extractJobId(result) {
+    if (!result) {
+        return null;
+    }
+    var data = parseJsonData(result.data);
+    if (!data) {
+        return null;
+    }
+    // REST server wraps root values: {"AssetReportJobResponse": {"jobId": N}}.
+    if (data.AssetReportJobResponse) {
+        data = data.AssetReportJobResponse;
+    }
+    var id = data.jobId;
+    if (id === undefined || id === null) {
+        id = data.jobid;
+    }
+    if (id === undefined || id === null) {
+        id = data.Long;
+    }
+    if (id === undefined || id === null || id === '' || id === 0 || id === '0') {
+        return null;
+    }
+    return id;
+}
+
+function extractJobStatus(result) {
+    if (!result) {
+        return null;
+    }
+    var data = parseJsonData(result.data);
+    if (!data) {
+        return null;
+    }
+    // GET /jobstatus/{jobId} wraps fields: {"asyncJobStatus": {status, message, jobId}}.
+    if (data.asyncJobStatus) {
+        data = data.asyncJobStatus;
+    }
+    return data;
+}
+
+function reportJobStatusUrl(jobId) {
+    try {
+        var paths = (typeof percJQuery !== 'undefined' && percJQuery.perc_paths) ? percJQuery.perc_paths : null;
+        if (paths && paths.JOB_STATUS) {
+            return paths.JOB_STATUS + '/' + jobId;
+        }
+    } catch (e) {
+        // fall through to default
+    }
+    return '/Rhythmyx/services/share/jobstatus/' + jobId;
+}
+
+function pollReportJob(jobId, reportType, attempt, consecutiveErrors) {
+    var maxAttempts = 200;
+    var maxConsecutiveErrors = 3;
+    if (attempt > maxAttempts) {
+        // Polling budget spent: say so explicitly so this is not mistaken for a failed report.
+        // The job may still complete and email the report afterwards.
+        var timeoutTitle = I18N.message("perc.ui.reports.gadget@Reports");
+        var timeoutMsg = I18N.message("perc.ui.reports.gadget@Report Tracking Timed Out")+`'${reportType}' (job #${jobId})`;
+        showReportAlert(timeoutMsg, false);
+        showReportModal(timeoutTitle, timeoutMsg, false);
+        return;
+    }
+    var onPollError = function() {
+        var errors = (consecutiveErrors || 0) + 1;
+        if (errors >= maxConsecutiveErrors) {
+            var modalTitle = I18N.message("perc.ui.reports.gadget@Reports");
+            var errMsg = I18N.message("perc.ui.reports.gadget@Report Problem")+`'${reportType}'`;
+            showReportAlert(errMsg, false);
+            showReportModal(modalTitle, errMsg, false);
+            return;
+        }
+        setTimeout(function() { pollReportJob(jobId, reportType, attempt + 1, errors); }, 3000);
+    };
+    PercServiceUtils.makeRequest(reportJobStatusUrl(jobId), 'GET', false, function(status, result) {
+        var modalTitle = I18N.message("perc.ui.reports.gadget@Reports");
+        if (status == 'error') {
+            onPollError();
+            return;
+        }
+        var data = extractJobStatus(result);
+        if (!data) {
+            onPollError();
+            return;
+        }
+        var jobStatus = data.status;
+        var jobMessage = data.message || '';
+        if (jobStatus === 100) {
+            var doneMsg = I18N.message("perc.ui.reports.gadget@Report Successful")+`'${reportType}'`;
+            showReportAlert(doneMsg, true);
+            showReportModal(modalTitle, jobMessage || doneMsg, true);
+        } else if (jobStatus === -1) {
+            var errMsg = I18N.message("perc.ui.reports.gadget@Report Problem")+`'${reportType}'`;
+            showReportAlert(jobMessage || errMsg, false);
+            showReportModal(modalTitle, jobMessage || errMsg, false);
+        } else {
+            var progress = (jobStatus !== undefined && jobStatus !== null) ? ' (' + jobStatus + '%)' : '';
+            var runningMsg = I18N.message("perc.ui.reports.gadget@Report Successful")+`'${reportType}'` + progress;
+            showReportAlert(runningMsg, true);
+            setTimeout(function() { pollReportJob(jobId, reportType, attempt + 1, 0); }, 3000);
+        }
+    }, null, null, null, null, onPollError);
 }
 
 function saveData(data) {
