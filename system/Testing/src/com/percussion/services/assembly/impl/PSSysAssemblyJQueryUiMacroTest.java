@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.apache.velocity.VelocityContext;
 import org.apache.velocity.runtime.RuntimeConstants;
 import org.apache.velocity.runtime.RuntimeInstance;
@@ -167,7 +168,7 @@ public class PSSysAssemblyJQueryUiMacroTest {
         body.indexOf(SYSTEM_JQUERY_UI_PATH) > body.indexOf("<div id=\"main\">Body</div>"));
     assertTrue(
         "Expected defer attribute on jquery-ui.js script",
-        body.contains("<script src=\"" + SYSTEM_JQUERY_UI_PATH + "\"\ndefer"));
+        hasDeferredScript(body, SYSTEM_JQUERY_UI_PATH));
     assertEquals(1, countOccurrences(html, SYSTEM_JQUERY_UI_PATH));
   }
 
@@ -200,11 +201,10 @@ public class PSSysAssemblyJQueryUiMacroTest {
         "Expected jquery.js before jquery-ui.js in <head>",
         head.indexOf(SYSTEM_JQUERY_PATH) < head.indexOf(SYSTEM_JQUERY_UI_PATH));
     assertTrue(
-        "Expected defer on jquery.js in <head>",
-        head.contains("<script src=\"" + SYSTEM_JQUERY_PATH + "\"\ndefer"));
+        "Expected defer on jquery.js in <head>", hasDeferredScript(head, SYSTEM_JQUERY_PATH));
     assertTrue(
         "Expected defer propagated to jquery-ui.js in <head>",
-        head.contains("<script src=\"" + SYSTEM_JQUERY_UI_PATH + "\"\ndefer"));
+        hasDeferredScript(head, SYSTEM_JQUERY_UI_PATH));
     assertFalse("Did not expect jquery-ui.js in <body>", body.contains(SYSTEM_JQUERY_UI_PATH));
     assertEquals(1, countOccurrences(html, SYSTEM_JQUERY_UI_PATH));
   }
@@ -441,6 +441,12 @@ public class PSSysAssemblyJQueryUiMacroTest {
     int end = html.indexOf("</body>");
     assertTrue("Missing <body>...</body> in:\n" + html, start >= 0 && end > start);
     return html.substring(start, end + "</body>".length());
+  }
+
+  private static boolean hasDeferredScript(String html, String src) {
+    return Pattern.compile("<script\\s+src=\"" + Pattern.quote(src) + "\"\\s+defer\\b")
+        .matcher(html)
+        .find();
   }
 
   private static int countOccurrences(String text, String needle) {
