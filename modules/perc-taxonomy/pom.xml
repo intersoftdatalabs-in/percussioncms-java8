@@ -4,18 +4,18 @@
     <parent>
         <groupId>com.percussion</groupId>
         <artifactId>core</artifactId>
-        <version>8.1.8-SNAPSHOT</version>
+        <version>8.1.8</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>perc-taxonomy</artifactId>
-    <version>8.1.8-SNAPSHOT</version>
+    <version>8.1.8</version>
     <packaging>jar</packaging>
     <name>perc-taxonomy</name>
     <dependencies>
         <dependency>
             <groupId>com.percussion</groupId>
             <artifactId>perc-system</artifactId>
-            <version>8.1.8-SNAPSHOT</version>
+            <version>8.1.8</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
@@ -89,13 +89,13 @@
         <dependency>
             <groupId>com.percussion</groupId>
             <artifactId>rxutils</artifactId>
-            <version>8.1.8-SNAPSHOT</version>
+            <version>8.1.8</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>com.percussion</groupId>
             <artifactId>rxutils</artifactId>
-            <version>8.1.8-SNAPSHOT</version>
+            <version>8.1.8</version>
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
