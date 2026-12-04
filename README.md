@@ -26,11 +26,11 @@ Intersoft Data Labs assumed full responsibility for support, maintenance, and on
 
 ---
 
-## Current Status (August 2026)
+## Current Status (December 2026)
 
 |   Version / line   |                Status                |                                                        Notes                                                        |
 |--------------------|--------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| **8.1.7**          | Current stable release on this repo  | Security hardening, WCAG-oriented accessibility work, Google Analytics 4, REST fixes, and ongoing 8.1.x maintenance |
+| **8.1.8**          | Current stable release on this repository  | Security updates, bug fixes, and ongoing 8.1.x maintenance |
 | **8.1.x (`main`)** | Active maintenance (this repository) | JDK **1.8 only**. Security fixes, regression fixes, and carefully capped dependency updates                         |
 | **8.2 / Java 21**  | Active development (separate repo)   | See [percussioncms](https://github.com/intersoftdatalabs-in/percussioncms) — not built from this tree               |
 
