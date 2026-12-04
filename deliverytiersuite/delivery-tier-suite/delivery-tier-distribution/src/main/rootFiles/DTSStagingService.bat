@@ -166,13 +166,20 @@ if errorlevel 1 (
 )
 rem Ensure NT AUTHORITY\LocalService (SID S-1-5-19) can read the Tomcat installation
 rem and write to runtime directories (logs, temp, work, derbydata, webapps).
-icacls "%CATALINA_BASE%" /grant "*S-1-5-19:(OI)(CI)RX" /T /C /Q >nul 2>&1
+rem Note: (OI)(CI) sets inheritance on directories for future files, while a separate /T grant
+rem without (OI)(CI) is required for existing files whose ACL inheritance was disabled.
+icacls "%CATALINA_BASE%" /grant "*S-1-5-19:(OI)(CI)RX" /C /Q >nul 2>&1
+icacls "%CATALINA_BASE%" /grant "*S-1-5-19:RX" /T /C /Q >nul 2>&1
 for %%D in (logs temp work) do (
     if not exist "%CATALINA_BASE%\%%D" mkdir "%CATALINA_BASE%\%%D"
-    icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:(OI)(CI)M" /T /C /Q >nul 2>&1
+    icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:(OI)(CI)M" /C /Q >nul 2>&1
+    icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:M" /T /C /Q >nul 2>&1
 )
 for %%D in (derbydata webapps) do (
-    if exist "%CATALINA_BASE%\%%D" icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:(OI)(CI)M" /T /C /Q >nul 2>&1
+    if exist "%CATALINA_BASE%\%%D" (
+        icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:(OI)(CI)M" /C /Q >nul 2>&1
+        icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:M" /T /C /Q >nul 2>&1
+    )
 )
 echo The service '%SERVICE_NAME%' has been installed.
 

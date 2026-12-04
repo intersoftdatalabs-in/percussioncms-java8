@@ -109,8 +109,13 @@ class MainDTSPreInstallTest {
           content.contains("-Dorg.apache.commons.collections.enableUnsafeSerialization=false"),
           name + " must disable unsafe Commons Collections serialization");
       assertTrue(
-          content.contains("*S-1-5-19:(OI)(CI)RX") && content.contains("*S-1-5-19:(OI)(CI)M"),
-          name + " must grant LocalService (*S-1-5-19) permissions");
+          content.contains("*S-1-5-19:(OI)(CI)RX")
+              && content.contains("*S-1-5-19:RX")
+              && content.contains("*S-1-5-19:(OI)(CI)M")
+              && content.contains("*S-1-5-19:M"),
+          name
+              + " must grant LocalService (*S-1-5-19) both directory inheritance and explicit file"
+              + " permissions");
       assertTrue(content.contains("--JavaHome=\"%JRE_HOME%\""), name + " must quote --JavaHome");
       assertTrue(
           content.contains("--StartPath=\"%CATALINA_HOME%\\bin\""),
