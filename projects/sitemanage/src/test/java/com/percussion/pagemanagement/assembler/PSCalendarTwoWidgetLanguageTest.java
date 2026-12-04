@@ -217,10 +217,12 @@ public class PSCalendarTwoWidgetLanguageTest {
     Path packagesDir = resolveRepoFile(PACKAGES_REL_PATH).toPath();
     try (Stream<Path> walk = Files.walk(packagesDir)) {
       walk.filter(
-              p ->
-                  Files.isRegularFile(p)
-                      && p.toString().contains("/sys__UserDependency--rxconfig/Resources/")
-                      && p.toString().endsWith(".xml"))
+              p -> {
+                String normalized = p.toString().replace('\\', '/');
+                return Files.isRegularFile(p)
+                    && normalized.contains("/sys__UserDependency--rxconfig/Resources/")
+                    && normalized.endsWith(".xml");
+              })
           .sorted()
           .forEach(
               p -> {
