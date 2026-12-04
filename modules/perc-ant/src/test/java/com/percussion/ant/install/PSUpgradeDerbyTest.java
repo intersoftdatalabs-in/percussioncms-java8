@@ -25,6 +25,8 @@
  */
 package com.percussion.ant.install;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -39,6 +41,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import org.apache.derby.jdbc.EmbeddedDriver;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -52,6 +56,25 @@ import org.junit.jupiter.api.io.TempDir;
 public class PSUpgradeDerbyTest {
 
   @TempDir Path tempDir;
+
+  private ClassLoader savedContextClassLoader;
+  private String savedRxDeployDir;
+
+  @BeforeEach
+  void saveThreadAndSystemState() {
+    savedContextClassLoader = Thread.currentThread().getContextClassLoader();
+    savedRxDeployDir = System.getProperty("rxdeploydir");
+  }
+
+  @AfterEach
+  void restoreThreadAndSystemState() {
+    Thread.currentThread().setContextClassLoader(savedContextClassLoader);
+    if (savedRxDeployDir == null) {
+      System.clearProperty("rxdeploydir");
+    } else {
+      System.setProperty("rxdeploydir", savedRxDeployDir);
+    }
+  }
 
   /**
    * Defines every non-JDK class itself, from the same class path as the test, but hides {@code
@@ -136,12 +159,12 @@ public class PSUpgradeDerbyTest {
     Path lib = Files.createDirectories(server.resolve("common").resolve("lib"));
     Path derbyJar =
         Paths.get(EmbeddedDriver.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-    Files.copy(derbyJar, lib.resolve("derby-test.jar"), StandardCopyOption.REPLACE_EXISTING);
+    Path bundledJar = lib.resolve("derby-test.jar");
+    Files.copy(derbyJar, bundledJar, StandardCopyOption.REPLACE_EXISTING);
     Path backups = Files.createDirectories(tempDir.resolve("backups"));
 
     // com.percussion.* classes are defined by NoDerbyClassLoader and org.apache.derby.* is hidden
-    // from
-    // it; everything else (Ant, log4j, java.*) comes from the application class loader.
+    // from it; everything else (Ant, log4j, java.*) comes from the application class loader.
     ClassLoader appLoader = PSUpgradeDerbyTest.class.getClassLoader();
     ClassLoader isolated = new NoDerbyClassLoader(appLoader);
     Class<?> taskClass = isolated.loadClass(PSUpgradeDerby.class.getName());
@@ -168,5 +191,43 @@ public class PSUpgradeDerbyTest {
     } catch (InvocationTargetException e) {
       throw new AssertionError("Derby upgrade failed: " + e.getCause(), e.getCause());
     }
+
+    // On Windows this fails if PSUpgradeDerby leaves its URLClassLoader open.
+    Files.delete(bundledJar);
+    assertFalse(Files.exists(bundledJar), "bundled Derby jar should be released after execute()");
+  }
+
+  @Test
+  public void shouldReleaseBundledJarWhenUpgradeFails() throws Exception {
+    Path server = tempDir.resolve("Deployment").resolve("Server");
+    // A regular file passes Files.exists() but fails when Derby tries to open it as a database.
+    Path invalidDb = server.resolve("derbydata").resolve("not-a-db");
+    Files.createDirectories(invalidDb.getParent());
+    Files.write(invalidDb, new byte[] {0});
+
+    Path lib = Files.createDirectories(server.resolve("common").resolve("lib"));
+    Path derbyJar =
+        Paths.get(EmbeddedDriver.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    Path bundledJar = lib.resolve("derby-test.jar");
+    Files.copy(derbyJar, bundledJar, StandardCopyOption.REPLACE_EXISTING);
+    Path backups = Files.createDirectories(tempDir.resolve("backups"));
+
+    ClassLoader isolated = new NoDerbyClassLoader(PSUpgradeDerbyTest.class.getClassLoader());
+    Class<?> taskClass = isolated.loadClass(PSUpgradeDerby.class.getName());
+
+    Object task = taskClass.getDeclaredConstructor().newInstance();
+    invoke(task, "setRootDir", tempDir.toString());
+    invoke(task, "setDatabasePath", invalidDb.toString());
+    invoke(task, "setBackupDirectory", backups.toString());
+    invoke(task, "setTargetVersion", "10.14.2.0");
+    invoke(task, "setUserName", "APP");
+    invoke(task, "setPassword", "test");
+
+    assertThrows(
+        InvocationTargetException.class, () -> taskClass.getMethod("execute").invoke(task));
+
+    Files.delete(bundledJar);
+    assertFalse(
+        Files.exists(bundledJar), "bundled Derby jar should be released even when execute() fails");
   }
 }

@@ -21,11 +21,15 @@ import com.percussion.error.PSExceptionUtils;
 import com.percussion.install.PSLogger;
 import java.io.File;
 import java.io.FileFilter;
+import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
+import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -163,7 +167,10 @@ public class PSUpgradeDerby extends PSAction {
   }
 
   /** Driver loaded from the bundled jar when it is not on the task classpath. */
-  private java.sql.Driver loadedDriver;
+  private Driver loadedDriver;
+
+  /** Class loader created for the bundled Derby jar so it can be closed after execution. */
+  private URLClassLoader driverClassLoader;
 
   /**
    * Loads the embedded Derby driver from the bundled jar using a dedicated class loader. The
@@ -172,6 +179,7 @@ public class PSUpgradeDerby extends PSAction {
    */
   public synchronized void loadDerbyJDBCJar()
       throws MalformedURLException, ReflectiveOperationException {
+    closeLoadedDriver();
     PSLogger.logInfo("Loading DerbyDriver at RunTime");
     File dir = new File(getRootDir() + File.separator + "Deployment/Server/common/lib");
     FileFilter fileFilter = new WildcardFileFilter("derby-*.jar");
@@ -185,11 +193,55 @@ public class PSUpgradeDerby extends PSAction {
     }
     File derbyJDBCDriver = files[0];
     PSLogger.logInfo("Loading DerbyDriver File " + derbyJDBCDriver);
-    java.net.URLClassLoader loader =
-        new java.net.URLClassLoader(
-            new java.net.URL[] {derbyJDBCDriver.toURI().toURL()},
-            PSUpgradeDerby.class.getClassLoader());
-    loadedDriver = (java.sql.Driver) Class.forName(driver, true, loader).newInstance();
+    URLClassLoader loader =
+        new URLClassLoader(
+            new URL[] {derbyJDBCDriver.toURI().toURL()}, PSUpgradeDerby.class.getClassLoader());
+    try {
+      loadedDriver = (Driver) Class.forName(driver, true, loader).newInstance();
+      driverClassLoader = loader;
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      try {
+        loader.close();
+      } catch (IOException closeEx) {
+        e.addSuppressed(closeEx);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Shuts down the embedded Derby engine booted in the dedicated class loader and closes the class
+   * loader so the bundled Derby jar file handle is released (required on Windows to delete or
+   * replace the jar).
+   */
+  private synchronized void closeLoadedDriver() {
+    try {
+      if (loadedDriver != null) {
+        try (Connection shutdownConn =
+            loadedDriver.connect("jdbc:derby:;shutdown=true", new Properties())) {
+          // Derby reports a successful engine shutdown by throwing SQLException (SQLState XJ015).
+        } catch (SQLException e) {
+          if (!"XJ015".equals(e.getSQLState())) {
+            PSLogger.logWarn(
+                "Unexpected error shutting down embedded Derby engine: "
+                    + PSExceptionUtils.getMessageForLog(e));
+          }
+        } finally {
+          loadedDriver = null;
+        }
+      }
+    } finally {
+      if (driverClassLoader != null) {
+        try {
+          driverClassLoader.close();
+        } catch (IOException e) {
+          PSLogger.logWarn(
+              "Failed to close Derby driver class loader: " + PSExceptionUtils.getMessageForLog(e));
+        } finally {
+          driverClassLoader = null;
+        }
+      }
+    }
   }
 
   private Connection connect(String url, Properties props) throws SQLException {
@@ -215,70 +267,74 @@ public class PSUpgradeDerby extends PSAction {
     }
 
     try {
-      Class.forName(driver).newInstance();
-    } catch (ClassNotFoundException e) {
       try {
-        // Instantiates the driver from the bundled jar into loadedDriver, which connect() uses.
-        // It is not visible to Class.forName(driver) on the task class loader, so do not call that
-        // again.
-        loadDerbyJDBCJar();
-      } catch (Exception ex) {
-        throw new BuildException("Unable to load embedded Derby driver: " + ex, ex);
+        Class.forName(driver).newInstance();
+      } catch (ClassNotFoundException e) {
+        try {
+          // Instantiates the driver from the bundled jar into loadedDriver, which connect() uses.
+          // It is not visible to Class.forName(driver) on the task class loader, so do not call
+          // that again.
+          loadDerbyJDBCJar();
+        } catch (Exception ex) {
+          throw new BuildException("Unable to load embedded Derby driver: " + ex, ex);
+        }
+      } catch (InstantiationException | IllegalAccessException ex) {
+        throw new BuildException("Unable to load embedded Derby driver");
       }
-    } catch (InstantiationException | IllegalAccessException ex) {
-      throw new BuildException("Unable to load embedded Derby driver");
-    }
 
-    // Connection properties
-    Properties props = new Properties();
-    props.setProperty("user", userName);
-    props.setProperty("password", password);
-    props.setProperty("upgrade", "true");
-    String connectionUrl = "jdbc:derby:" + databasePath;
-    Connection conn;
-    try {
-      conn = connect(connectionUrl, props);
-    } catch (SQLException e) {
-      throw new BuildException(e);
-    }
-
-    try {
-      if (getDatabasePath().contains("percmetadata")) {
-        // Drop Metadata Tables on upgrade.
-        dropPercMetadataPropertiesTable(conn);
-      }
-      DatabaseMetaData meta = conn.getMetaData();
-      PSLogger.logInfo(
-          "Derby database version: " + meta.getDatabaseProductVersion() + " detected...");
-      conn.close();
-      props.remove("upgrade");
-      props.putIfAbsent("shutdown", "true");
-      PSLogger.logInfo("Shutting down database :" + databasePath);
-      conn = connect(connectionUrl, props);
-      conn.close();
-
-    } catch (SQLNonTransientConnectionException e) {
-      PSLogger.logWarn("SQL State:" + e.getSQLState());
-      PSLogger.logWarn("SQL Error Code:" + e.getErrorCode());
-      if (e.getErrorCode() == 45000 && e.getSQLState().equals("08006")) {
-        PSLogger.logInfo("Database shutdown successfully.");
-      } else {
+      // Connection properties
+      Properties props = new Properties();
+      props.setProperty("user", userName);
+      props.setProperty("password", password);
+      props.setProperty("upgrade", "true");
+      String connectionUrl = "jdbc:derby:" + databasePath;
+      Connection conn;
+      try {
+        conn = connect(connectionUrl, props);
+      } catch (SQLException e) {
         throw new BuildException(e);
       }
-    } catch (SQLException e) {
-      PSLogger.logWarn("SQL State:" + e.getSQLState());
-      PSLogger.logWarn("SQL Error Code:" + e.getErrorCode());
-      if (e.getErrorCode() == 45000 && e.getSQLState().equals("08006")) {
-        PSLogger.logInfo("Database shutdown successfully.");
-      } else {
-        throw new BuildException(e);
+
+      try {
+        if (getDatabasePath().contains("percmetadata")) {
+          // Drop Metadata Tables on upgrade.
+          dropPercMetadataPropertiesTable(conn);
+        }
+        DatabaseMetaData meta = conn.getMetaData();
+        PSLogger.logInfo(
+            "Derby database version: " + meta.getDatabaseProductVersion() + " detected...");
+        conn.close();
+        props.remove("upgrade");
+        props.putIfAbsent("shutdown", "true");
+        PSLogger.logInfo("Shutting down database :" + databasePath);
+        conn = connect(connectionUrl, props);
+        conn.close();
+
+      } catch (SQLNonTransientConnectionException e) {
+        PSLogger.logWarn("SQL State:" + e.getSQLState());
+        PSLogger.logWarn("SQL Error Code:" + e.getErrorCode());
+        if (e.getErrorCode() == 45000 && e.getSQLState().equals("08006")) {
+          PSLogger.logInfo("Database shutdown successfully.");
+        } else {
+          throw new BuildException(e);
+        }
+      } catch (SQLException e) {
+        PSLogger.logWarn("SQL State:" + e.getSQLState());
+        PSLogger.logWarn("SQL Error Code:" + e.getErrorCode());
+        if (e.getErrorCode() == 45000 && e.getSQLState().equals("08006")) {
+          PSLogger.logInfo("Database shutdown successfully.");
+        } else {
+          throw new BuildException(e);
+        }
+      } finally {
+        try {
+          conn.close();
+        } catch (Exception e) {
+          // do nada}
+        }
       }
     } finally {
-      try {
-        conn.close();
-      } catch (Exception e) {
-        // do nada}
-      }
+      closeLoadedDriver();
     }
   }
 }
