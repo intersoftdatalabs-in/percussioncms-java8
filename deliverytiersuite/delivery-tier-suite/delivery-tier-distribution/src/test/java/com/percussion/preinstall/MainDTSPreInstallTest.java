@@ -109,13 +109,22 @@ class MainDTSPreInstallTest {
           content.contains("-Dorg.apache.commons.collections.enableUnsafeSerialization=false"),
           name + " must disable unsafe Commons Collections serialization");
       assertTrue(
-          content.contains("*S-1-5-19:(OI)(CI)RX")
-              && content.contains("*S-1-5-19:RX")
-              && content.contains("*S-1-5-19:(OI)(CI)M")
-              && content.contains("*S-1-5-19:M"),
+          content.contains("*S-1-5-19:(OI)(CI)%~2")
+              && content.contains("*S-1-5-19:%~2")
+              && content.contains("call :grantPermissions \"%CATALINA_BASE%\" RX")
+              && content.contains("for %%D in (logs temp work derbydata) do (")
+              && content.contains("call :grantPermissions \"%CATALINA_BASE%\\%%D\" M"),
           name
-              + " must grant LocalService (*S-1-5-19) both directory inheritance and explicit file"
-              + " permissions");
+              + " must create derbydata and grant LocalService (*S-1-5-19) both directory"
+              + " inheritance and explicit file permissions");
+      assertTrue(
+          content.contains("\"//DS//%SERVICE_NAME%\"")
+              && content.contains("\"//IS//%SERVICE_NAME%\"")
+              && content.contains("\"//US//%SERVICE_NAME%\""),
+          name + " must quote Procrun service arguments to support names containing spaces");
+      assertTrue(
+          content.contains("exit /b %EXIT_CODE%"),
+          name + " must return a nonzero exit code on installation or ACL failures");
       assertTrue(content.contains("--JavaHome=\"%JRE_HOME%\""), name + " must quote --JavaHome");
       assertTrue(
           content.contains("--StartPath=\"%CATALINA_HOME%\\bin\""),

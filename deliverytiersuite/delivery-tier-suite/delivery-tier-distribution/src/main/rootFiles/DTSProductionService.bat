@@ -38,6 +38,8 @@ SET LOG_JNI=0
 REM Setting LOG_LEVEL to debug will enable debug logging
 SET LOG_LEVEL=error
 
+set "EXIT_CODE=0"
+
 rem Guess CATALINA_HOME from script location first, then current directory
 set "CURRENT_DIR=%cd%"
 
@@ -58,6 +60,7 @@ if exist "%CATALINA_HOME%\bin\tomcat9.exe" goto okHome
 echo The tomcat9.exe was not found...
 echo The CATALINA_HOME environment variable is not defined correctly.
 echo This environment variable is needed to run this program
+set "EXIT_CODE=1"
 goto end
 rem Make sure prerequisite environment variables are set
 :okHome
@@ -83,11 +86,17 @@ echo Unknown parameter "%~1"
 :displayUsage
 echo.
 echo Usage: %~nx0 install/delete [service_name]
+set "EXIT_CODE=1"
 goto end
 
 :doRemove
 rem Remove the service
-"%EXECUTABLE%" //DS//%SERVICE_NAME%
+"%EXECUTABLE%" "//DS//%SERVICE_NAME%"
+if errorlevel 1 (
+    echo Failed removing '%SERVICE_NAME%' service
+    set "EXIT_CODE=1"
+    goto end
+)
 echo The service '%SERVICE_NAME%' has been removed
 goto end
 
@@ -123,7 +132,7 @@ set "PR_LOGPREFIX=%SERVICE_NAME%"
 set "PR_CLASSPATH=%CATALINA_HOME%\bin\bootstrap.jar;%CATALINA_HOME%\bin\tomcat-juli.jar;%CATALINA_BASE%\log4j2\lib\*;%CATALINA_BASE%\log4j2\conf"
 
 echo Using JVM:              %PR_JVM%
-"%EXECUTABLE%" //IS//%SERVICE_NAME% ^
+"%EXECUTABLE%" "//IS//%SERVICE_NAME%" ^
     --LogJniMessages=%LOG_JNI% ^
     --LogLevel=%LOG_LEVEL% ^
     --StopPath="%CATALINA_HOME%\bin" ^
@@ -138,22 +147,24 @@ echo Using JVM:              %PR_JVM%
     --StopParams=stop
 if not errorlevel 1 goto installed
 echo Failed installing '%SERVICE_NAME%' service
+set "EXIT_CODE=1"
 goto end
 :installed
 rem Clear all PR_* environment variables so they cannot override //US// command-line options.
 for /f "delims==" %%V in ('set PR_ 2^>nul') do set "%%V="
 
 rem Set extra parameters
-"%EXECUTABLE%" //US//%SERVICE_NAME% ^
+"%EXECUTABLE%" "//US//%SERVICE_NAME%" ^
     --JvmOptions "-Dcatalina.base=%CATALINA_BASE%;-Dcatalina.home=%CATALINA_HOME%;-Djava.endorsed.dirs=%CATALINA_HOME%\endorsed" ^
     --StartMode=jvm ^
     --StopMode=jvm
 if errorlevel 1 (
     echo Failed configuring '%SERVICE_NAME%' service
+    set "EXIT_CODE=1"
     goto end
 )
 rem More extra parameters
-"%EXECUTABLE%" //US//%SERVICE_NAME% ^
+"%EXECUTABLE%" "//US//%SERVICE_NAME%" ^
     --LogPath="%CATALINA_BASE%\logs" ^
     --StdOutput=auto ^
     --StdError=auto ^
@@ -162,26 +173,46 @@ rem More extra parameters
     --JvmMx 1024
 if errorlevel 1 (
     echo Failed configuring JVM options for '%SERVICE_NAME%' service
+    set "EXIT_CODE=1"
     goto end
 )
 rem Ensure NT AUTHORITY\LocalService (SID S-1-5-19) can read the Tomcat installation
 rem and write to runtime directories (logs, temp, work, derbydata, webapps).
 rem Note: (OI)(CI) sets inheritance on directories for future files, while a separate /T grant
 rem without (OI)(CI) is required for existing files whose ACL inheritance was disabled.
-icacls "%CATALINA_BASE%" /grant "*S-1-5-19:(OI)(CI)RX" /C /Q >nul 2>&1
-icacls "%CATALINA_BASE%" /grant "*S-1-5-19:RX" /T /C /Q >nul 2>&1
-for %%D in (logs temp work) do (
-    if not exist "%CATALINA_BASE%\%%D" mkdir "%CATALINA_BASE%\%%D"
-    icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:(OI)(CI)M" /C /Q >nul 2>&1
-    icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:M" /T /C /Q >nul 2>&1
-)
-for %%D in (derbydata webapps) do (
-    if exist "%CATALINA_BASE%\%%D" (
-        icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:(OI)(CI)M" /C /Q >nul 2>&1
-        icacls "%CATALINA_BASE%\%%D" /grant "*S-1-5-19:M" /T /C /Q >nul 2>&1
+call :grantPermissions "%CATALINA_BASE%" RX
+if errorlevel 1 goto aclFailed
+for %%D in (logs temp work derbydata) do (
+    if not exist "%CATALINA_BASE%\%%D" (
+        mkdir "%CATALINA_BASE%\%%D"
+        if errorlevel 1 (
+            echo Failed creating directory "%CATALINA_BASE%\%%D"
+            set "EXIT_CODE=1"
+            goto end
+        )
     )
+    call :grantPermissions "%CATALINA_BASE%\%%D" M
+    if errorlevel 1 goto aclFailed
+)
+if exist "%CATALINA_BASE%\webapps" (
+    call :grantPermissions "%CATALINA_BASE%\webapps" M
+    if errorlevel 1 goto aclFailed
 )
 echo The service '%SERVICE_NAME%' has been installed.
+goto end
+
+:aclFailed
+echo Failed granting NT AUTHORITY\LocalService permissions under "%CATALINA_BASE%"
+set "EXIT_CODE=1"
+goto end
 
 :end
 cd /d "%CURRENT_DIR%"
+exit /b %EXIT_CODE%
+
+:grantPermissions
+icacls "%~1" /grant "*S-1-5-19:(OI)(CI)%~2" /C /Q >nul
+if errorlevel 1 exit /b 1
+icacls "%~1" /grant "*S-1-5-19:%~2" /T /C /Q >nul
+if errorlevel 1 exit /b 1
+exit /b 0
