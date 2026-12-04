@@ -120,16 +120,16 @@ PercussionCMS v8.1.8 newly addresses **98 unique CVEs** (see [CVE_SUMMARY_v8.1.8
 
 To eliminate Maven Dependabot advisories while preserving Java 8 compatibility (`javax.*` namespace, bytecode `<= 52`), CVE patches from 2024–2026 were backported across 8 repositories published to GitHub Packages under `com.intsof.lts.*` (plus `org.apache.derby:10.14.2.1`), enforced by `enforce-banned-eol-dependencies` and monitored weekly via `.github/workflows/upstream-cve-watch.yml` and `fork-manifest.json`.
 
-| Family | Coordinates & Tag | Upstream Base | CVEs Patched | Key CVEs |
-|---|---|---|---:|---|
-| **Eclipse Jetty** | `com.intsof.lts.jetty:*:9.4.65.2` (`#319`) | `9.4.58.v20250814` | 9 | `CVE-2024-6763`, `CVE-2025-11143`, `CVE-2026-2332`..`CVE-2026-19203` |
-| **Apache Tika** | `com.intsof.lts.tika:*:2.9.4.1` (`#294`) | `2.9.4` | 2 | `CVE-2025-54988`, `CVE-2025-66516` |
-| **Apache CXF** | `com.intsof.lts.cxf:*:3.5.11.1` (`#295`) | `3.5.11` | 8 | `CVE-2026-49875`, `CVE-2026-50645`..`CVE-2026-108039` |
-| **Apache Derby** | `org.apache.derby:*:10.14.2.1` (`#296`) | `10.14.2.0` | 1 | `CVE-2022-46337` |
-| **Apache ActiveMQ** | `com.intsof.lts.activemq:*:5.16.8.1` (`#307`) | `5.16.8` | 13 | `CVE-2026-33227`..`CVE-2026-54475` |
-| **Spring Security** | `com.intsof.lts.springframework.security:*:5.8.16.1` (`#308`) | `5.8.16` | 5 | `CVE-2025-22228`, `CVE-2026-22732`..`CVE-2026-47838` |
-| **Spring Framework** | `com.intsof.lts.springframework:*:5.3.39.1` (`#309`) | `5.3.39` | 26 | `CVE-2016-1000027`, `CVE-2024-38816`..`CVE-2026-47884` |
-| **Apache Commons Lang** | `com.intsof.lts.commons:commons-lang:2.6.1` (`#318`) | `2.6` | 1 | `CVE-2025-48924` |
+|         Family          |                       Coordinates & Tag                       |   Upstream Base    | CVEs Patched |                               Key CVEs                               |
+|-------------------------|---------------------------------------------------------------|--------------------|-------------:|----------------------------------------------------------------------|
+| **Eclipse Jetty**       | `com.intsof.lts.jetty:*:9.4.65.2` (`#319`)                    | `9.4.58.v20250814` |            9 | `CVE-2024-6763`, `CVE-2025-11143`, `CVE-2026-2332`..`CVE-2026-19203` |
+| **Apache Tika**         | `com.intsof.lts.tika:*:2.9.4.1` (`#294`)                      | `2.9.4`            |            2 | `CVE-2025-54988`, `CVE-2025-66516`                                   |
+| **Apache CXF**          | `com.intsof.lts.cxf:*:3.5.11.1` (`#295`)                      | `3.5.11`           |            8 | `CVE-2026-49875`, `CVE-2026-50645`..`CVE-2026-108039`                |
+| **Apache Derby**        | `org.apache.derby:*:10.14.2.1` (`#296`)                       | `10.14.2.0`        |            1 | `CVE-2022-46337`                                                     |
+| **Apache ActiveMQ**     | `com.intsof.lts.activemq:*:5.16.8.1` (`#307`)                 | `5.16.8`           |           13 | `CVE-2026-33227`..`CVE-2026-54475`                                   |
+| **Spring Security**     | `com.intsof.lts.springframework.security:*:5.8.16.1` (`#308`) | `5.8.16`           |            5 | `CVE-2025-22228`, `CVE-2026-22732`..`CVE-2026-47838`                 |
+| **Spring Framework**    | `com.intsof.lts.springframework:*:5.3.39.1` (`#309`)          | `5.3.39`           |           26 | `CVE-2016-1000027`, `CVE-2024-38816`..`CVE-2026-47884`               |
+| **Apache Commons Lang** | `com.intsof.lts.commons:commons-lang:2.6.1` (`#318`)          | `2.6`              |            1 | `CVE-2025-48924`                                                     |
 
 ### 2. Removed & Replaced EOL Dependencies (8 CVEs)
 
@@ -173,35 +173,35 @@ Closed CodeQL alerts across Java and JavaScript codebases, including:
 
 ### Relocated & Upgraded Maven Dependencies
 
-| Library | `v8.1.7` | `v8.1.8` (`HEAD`) | Notes |
-|---|---|---|---|
-| Eclipse Jetty | `org.eclipse.jetty:*` `9.4.58.v20250814` | `com.intsof.lts.jetty:*` **`9.4.65.2`** | LTS fork + `jetty-bom` |
-| Spring Framework | `org.springframework:*` `5.3.39` | `com.intsof.lts.springframework:*` **`5.3.39.1`** | LTS fork (`spring-messaging` added) |
-| Spring Security | `org.springframework.security:*` `5.8.16` | `com.intsof.lts.springframework.security:*` **`5.8.16.1`** | LTS fork (`delivery-tier-suite`) |
-| Apache CXF | `org.apache.cxf:*` `3.5.11` | `com.intsof.lts.cxf:*` **`3.5.11.1`** | LTS fork |
-| Apache ActiveMQ | `org.apache.activemq:*` `5.16.8` | `com.intsof.lts.activemq:*` **`5.16.8.1`** | LTS fork (`activemq-jaas` added) |
-| Apache Tika | `org.apache.tika:*` `2.9.4` | `com.intsof.lts.tika:*` **`2.9.4.1`** | LTS fork (`tika-langdetect-optimaize` added) |
-| Apache Derby | `org.apache.derby:*` `10.14.2.0` | `org.apache.derby:*` **`10.14.2.1`** | LTS fork (`github-intersoft-derby`) |
-| Apache Commons Lang | `commons-lang:commons-lang` `2.6` | `com.intsof.lts.commons:commons-lang` **`2.6.1`** | LTS fork (Shindig runtime); `commons-lang3:3.20.0` in CMS |
-| Jackson | `2.21.1` | **`2.21.7`** | |
-| Netty | `4.2.10.Final` | **`4.1.137.Final`** | Re-aligned to 4.1.x + `netty-bom` |
-| Apache Log4j 2 | `2.25.3` | **`2.26.1`** | |
-| Apache POI | `5.2.2` | **`5.4.0`** | |
-| BouncyCastle | `bc*-jdk18on` `1.83` | `bc*-jdk15to18` **`1.85`** | Java 8 classifier alignment |
-| Google Guava | `33.5.0-jre` | **`33.7.2-jre`** | |
-| Hibernate Validator | `6.2.3.Final` / `6.2.5.Final` | **`6.2.6.Final`** | |
-| JSoup | `1.22.1` | **`1.23.2`** | |
-| JSON (`org.json`) | `20251224` | **`20260719`** | |
-| Apache Tomcat (DTS) | `9.0.117` | **`9.0.121`** | `delivery-tier-suite` |
-| MariaDB Connector/J | `3.5.7` | **`3.5.11`** | `delivery-tier-suite` |
-| MySQL Connector/J | *(legacy 5.1.x in upgraded trees)* | **`8.4.0`** | `com.mysql:mysql-connector-j` |
-| Jakarta EL | `javax.el:3.0.0` | `jakarta.el` **`3.0.4`** | `javax.el` banned |
-| JCR API | `javax.jcr:jcr` `1.0` | **`2.0`** | JSR-283 |
-| Apache HttpClient | `commons-httpclient:3.1` (`4.5.13` in redirect-tool) | `httpclient5` **`5.6.3`** / `httpcore5` **`5.4.3`** (`4.5.14` in redirect-tool) | `commons-httpclient:3.1` banned |
-| Apache ZooKeeper | `3.7.2` | **`3.8.8`** | Logback excluded |
-| Snappy Java / Junrar | *(transitive)* | **`1.1.10.9`** / **`7.6.1`** | Explicit versions |
-| Jakarta Mail | — | **`1.6.8`** | `com.sun.mail:jakarta.mail` |
-| OWASP Java Encoder | — | **`1.4.0`** | `org.owasp.encoder:encoder` |
+|       Library        |                       `v8.1.7`                       |                                `v8.1.8` (`HEAD`)                                |                           Notes                           |
+|----------------------|------------------------------------------------------|---------------------------------------------------------------------------------|-----------------------------------------------------------|
+| Eclipse Jetty        | `org.eclipse.jetty:*` `9.4.58.v20250814`             | `com.intsof.lts.jetty:*` **`9.4.65.2`**                                         | LTS fork + `jetty-bom`                                    |
+| Spring Framework     | `org.springframework:*` `5.3.39`                     | `com.intsof.lts.springframework:*` **`5.3.39.1`**                               | LTS fork (`spring-messaging` added)                       |
+| Spring Security      | `org.springframework.security:*` `5.8.16`            | `com.intsof.lts.springframework.security:*` **`5.8.16.1`**                      | LTS fork (`delivery-tier-suite`)                          |
+| Apache CXF           | `org.apache.cxf:*` `3.5.11`                          | `com.intsof.lts.cxf:*` **`3.5.11.1`**                                           | LTS fork                                                  |
+| Apache ActiveMQ      | `org.apache.activemq:*` `5.16.8`                     | `com.intsof.lts.activemq:*` **`5.16.8.1`**                                      | LTS fork (`activemq-jaas` added)                          |
+| Apache Tika          | `org.apache.tika:*` `2.9.4`                          | `com.intsof.lts.tika:*` **`2.9.4.1`**                                           | LTS fork (`tika-langdetect-optimaize` added)              |
+| Apache Derby         | `org.apache.derby:*` `10.14.2.0`                     | `org.apache.derby:*` **`10.14.2.1`**                                            | LTS fork (`github-intersoft-derby`)                       |
+| Apache Commons Lang  | `commons-lang:commons-lang` `2.6`                    | `com.intsof.lts.commons:commons-lang` **`2.6.1`**                               | LTS fork (Shindig runtime); `commons-lang3:3.20.0` in CMS |
+| Jackson              | `2.21.1`                                             | **`2.21.7`**                                                                    |                                                           |
+| Netty                | `4.2.10.Final`                                       | **`4.1.137.Final`**                                                             | Re-aligned to 4.1.x + `netty-bom`                         |
+| Apache Log4j 2       | `2.25.3`                                             | **`2.26.1`**                                                                    |                                                           |
+| Apache POI           | `5.2.2`                                              | **`5.4.0`**                                                                     |                                                           |
+| BouncyCastle         | `bc*-jdk18on` `1.83`                                 | `bc*-jdk15to18` **`1.85`**                                                      | Java 8 classifier alignment                               |
+| Google Guava         | `33.5.0-jre`                                         | **`33.7.2-jre`**                                                                |                                                           |
+| Hibernate Validator  | `6.2.3.Final` / `6.2.5.Final`                        | **`6.2.6.Final`**                                                               |                                                           |
+| JSoup                | `1.22.1`                                             | **`1.23.2`**                                                                    |                                                           |
+| JSON (`org.json`)    | `20251224`                                           | **`20260719`**                                                                  |                                                           |
+| Apache Tomcat (DTS)  | `9.0.117`                                            | **`9.0.121`**                                                                   | `delivery-tier-suite`                                     |
+| MariaDB Connector/J  | `3.5.7`                                              | **`3.5.11`**                                                                    | `delivery-tier-suite`                                     |
+| MySQL Connector/J    | *(legacy 5.1.x in upgraded trees)*                   | **`8.4.0`**                                                                     | `com.mysql:mysql-connector-j`                             |
+| Jakarta EL           | `javax.el:3.0.0`                                     | `jakarta.el` **`3.0.4`**                                                        | `javax.el` banned                                         |
+| JCR API              | `javax.jcr:jcr` `1.0`                                | **`2.0`**                                                                       | JSR-283                                                   |
+| Apache HttpClient    | `commons-httpclient:3.1` (`4.5.13` in redirect-tool) | `httpclient5` **`5.6.3`** / `httpcore5` **`5.4.3`** (`4.5.14` in redirect-tool) | `commons-httpclient:3.1` banned                           |
+| Apache ZooKeeper     | `3.7.2`                                              | **`3.8.8`**                                                                     | Logback excluded                                          |
+| Snappy Java / Junrar | *(transitive)*                                       | **`1.1.10.9`** / **`7.6.1`**                                                    | Explicit versions                                         |
+| Jakarta Mail         | —                                                    | **`1.6.8`**                                                                     | `com.sun.mail:jakarta.mail`                               |
+| OWASP Java Encoder   | —                                                    | **`1.4.0`**                                                                     | `org.owasp.encoder:encoder`                               |
 
 ### Removed Maven Dependencies
 
@@ -221,14 +221,14 @@ Closed CodeQL alerts across Java and JavaScript codebases, including:
 
 ### JavaScript (`package.json`) Updates
 
-| Package | Location | `v8.1.7` | `v8.1.8` (`HEAD`) |
-|---|---|---|---|
-| `express` | `cui/package.json` | `~4.19.2` | **`~5.2.1`** |
-| `lodash` | `cui/package.json` | `>=4.17.21` | **`^4.18.1`** |
-| `requirejs` | `cui/package.json` | `^2.3.6` | **`^2.3.8`** |
-| `browserstack-runner` | `cui/components/twitter-bootstrap-3.0.0/package.json` | `~0.0.12` | **`~0.9.4`** |
-| `jquery-validation` | `WebUI/war/jslib/profiles/3x/package.json` | `1.19.5` | **`1.22.1`** |
-| `moment` | `WebUI/war/jslib/profiles/3x/package.json` | `2.29.4` | **`2.31.0`** |
+|        Package        |                       Location                        |  `v8.1.7`   | `v8.1.8` (`HEAD`) |
+|-----------------------|-------------------------------------------------------|-------------|-------------------|
+| `express`             | `cui/package.json`                                    | `~4.19.2`   | **`~5.2.1`**      |
+| `lodash`              | `cui/package.json`                                    | `>=4.17.21` | **`^4.18.1`**     |
+| `requirejs`           | `cui/package.json`                                    | `^2.3.6`    | **`^2.3.8`**      |
+| `browserstack-runner` | `cui/components/twitter-bootstrap-3.0.0/package.json` | `~0.0.12`   | **`~0.9.4`**      |
+| `jquery-validation`   | `WebUI/war/jslib/profiles/3x/package.json`            | `1.19.5`    | **`1.22.1`**      |
+| `moment`              | `WebUI/war/jslib/profiles/3x/package.json`            | `2.29.4`    | **`2.31.0`**      |
 
 ---
 
@@ -261,3 +261,4 @@ Closed CodeQL alerts across Java and JavaScript codebases, including:
 
 - **Java:** JDK 1.8.0 (Java 8) — Amazon Corretto 8 or OpenJDK 8 recommended.
 - **Database & Browsers:** Supported databases (now including MySQL 8 with `caching_sha2_password` out of the box) and modern evergreen browsers.
+

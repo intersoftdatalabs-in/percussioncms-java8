@@ -22,6 +22,8 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.zip.CRC32;
 
@@ -329,12 +331,16 @@ public class IOToolsTest extends TestCase
       assertTrue(dir1.exists());
       assertTrue(dir2.exists());
       assertTrue(!(dir1.isFile() || dir2.isFile()));
-      assertTrue(dir1.listFiles().length == dir2.listFiles().length);
-      
-      for (int i = 0; i < dir1.listFiles().length; i++)
+      final File[] files1 = dir1.listFiles();
+      final File[] files2 = dir2.listFiles();
+      assertNotNull(files1);
+      assertNotNull(files2);
+      assertEquals(files1.length, files2.length);
+      Arrays.sort(files1, Comparator.comparing(File::getName));
+      Arrays.sort(files2, Comparator.comparing(File::getName));
+      for (int i = 0; i < files1.length; i++)
       {
-         assertTrue(dir1.listFiles()[i].getName().equals(
-               dir2.listFiles()[i].getName()));
+         assertEquals(files1[i].getName(), files2[i].getName());
       }
    }
    
