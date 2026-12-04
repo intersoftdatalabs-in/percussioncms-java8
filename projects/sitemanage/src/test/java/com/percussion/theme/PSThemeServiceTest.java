@@ -31,11 +31,18 @@ import com.percussion.theme.data.PSTheme;
 import com.percussion.theme.data.PSThemeSummary;
 import com.percussion.theme.service.impl.PSThemeService;
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import org.apache.commons.io.FileUtils;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -328,7 +335,7 @@ public class PSThemeServiceTest {
             + "themes");
 
     File pssessionLink = new File(tempRoot, "pssession");
-    Files.createSymbolicLink(pssessionLink.toPath(), otherSessionDir.toPath());
+    createSymbolicLinkOrSkip(pssessionLink.toPath(), otherSessionDir.toPath());
     try {
       svc.clearCacheRegionCSS("percussion", "qa-blog-index");
       fail("expected IllegalArgumentException for symlinked session directory");
@@ -338,7 +345,7 @@ public class PSThemeServiceTest {
     assertTrue("Other session file must not be deleted", keepFile.exists());
 
     Files.delete(pssessionLink.toPath());
-    Files.createSymbolicLink(pssessionLink.toPath(), tempRoot.toPath());
+    createSymbolicLinkOrSkip(pssessionLink.toPath(), tempRoot.toPath());
     try {
       svc.clearCacheRegionCSS("percussion", "qa-blog-index");
       fail("expected IllegalArgumentException for session symlink pointing to tempRoot");
@@ -368,7 +375,7 @@ public class PSThemeServiceTest {
     File escapingThemeDir = new File(themesRoot, "escaping-theme");
     FileUtils.writeStringToFile(
         new File(escapingThemeDir, "perc_theme.css"), "body {}\n", StandardCharsets.UTF_8);
-    Files.createSymbolicLink(new File(escapingThemeDir, "perc").toPath(), outsideDir.toPath());
+    createSymbolicLinkOrSkip(new File(escapingThemeDir, "perc").toPath(), outsideDir.toPath());
 
     PSThemeService svc = new PSThemeService();
     svc.setThemesRootDirectory(themesRoot.getAbsolutePath());
@@ -383,6 +390,23 @@ public class PSThemeServiceTest {
       fail("expected PSThemeNotFoundException for theme with escaping region CSS symlink");
     } catch (PSThemeNotFoundException expected) {
       // expected
+    }
+  }
+
+  private static void createSymbolicLinkOrSkip(Path link, Path target) throws IOException {
+    try {
+      Files.createSymbolicLink(link, target);
+    } catch (UnsupportedOperationException | AccessDeniedException e) {
+      Assume.assumeNoException(
+          "Skipping symlink test: symbolic links are not supported or permitted in this"
+              + " environment",
+          e);
+    } catch (FileSystemException e) {
+      if (e instanceof NoSuchFileException || e instanceof FileAlreadyExistsException) {
+        throw e;
+      }
+      Assume.assumeNoException(
+          "Skipping symlink test: symbolic links cannot be created in this environment", e);
     }
   }
 }
