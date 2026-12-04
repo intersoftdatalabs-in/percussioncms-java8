@@ -9,10 +9,10 @@ PercussionCMS **v8.1.8** is a major security, database-compatibility, and stabil
 - **UI, Reporting & Widget Stability:** Asynchronous asset reports with job status polling, Reports gadget UX safety improvements, EC2 IMDSv2 support, responsive theme decoration grid fixes, and dozens of widget/DTS/WebUI bug fixes backed by an expanded Playwright QA suite.
 
 **Base Tag:** `v8.1.7`  
-**Target Branch:** `main` (`8.1.8-SNAPSHOT`, 249 first-parent commits `bc6048110`..`9b55ef34b`)  
+**Target Branch:** `main` (`8.1.8-SNAPSHOT`, 235 first-parent commits since tag `v8.1.7` / 258 from `bc6048110..9789b45e1`)  
 **Java Compatibility:** Strictly **JDK 1.8.0** (`javax.*` namespace, bytecode level `<= 52`).
 
-*(Note on PR references: Commits `#1158`–`#1173` immediately following `v8.1.7` originate from the prior `percussion/percussioncms` repository; PRs `#8`–`#489` are in `intersoftdatalabs-in/percussioncms-java8`.)*
+*(Note on PR references: Commits `#1158`–`#1173` immediately following `v8.1.7` originate from the prior `percussion/percussioncms` repository; PRs `#8`–`#509` are in `intersoftdatalabs-in/percussioncms-java8`.)*
 
 ---
 
@@ -83,8 +83,12 @@ Installations upgraded from earlier 8.1.x releases could retain legacy MySQL Con
   - Bundled `ZipSlipGuard` into `delivery-tier-distribution` JAR (`#66`).
   - Migrated JEXL widget templates to handle Jackson return types (`#153`, `#183`).
 
-### Admin & WebUI
+### Admin, WebUI & Search
 
+- **Search Performance, CUI Search & Index Queue (`#495`, `#496`, `#499`):**
+  - **Batched Recycler Filtering & Diagnostics (`#496`):** Replaced per-hit `isInRecycler` SQL loops in `PSSearchService` with chunked 500-ID batch queries (`IPSRecycleService.findRecycledIds`), added phase timing logs (`WARN` at `>= 5000ms`), `ERROR` context logging in `PSSearchRestService`, and raised `EXTENDED_SEARCH_TIMEOUT_MS` to 60s.
+  - **`findLastCheckInOut` Full-Table Scan & CUI Search (`#499`):** Fixed overwritten `WHERE` clause and discarded `setMaxResults(1)` in `PSSystemService.findLastCheckInOut`; synced CUI search inputs on `afterkeydown`, trimmed/scoped criteria validation to prevent blind `query: ""` searches, and enabled re-searching while already on the Search Results tab.
+  - **Search Index Queue Transaction Leak & Shutdown Hang (`#495`):** Scoped `@Transactional` to DB methods in `PSSearchIndexQueue` so `waitForPoll` no longer holds a HikariCP connection in an open transaction for 30 minutes; hardened `PSSearchIndexEventQueue` with `try/finally`, transient-error 5s backoff, and bounded 30s shutdown join.
 - **Edit Mode & Tabs (`#459`, `#462`):** Isolated edit-mode DTS/CSRF calls and fixed dropdown reopen (`#462`); enabled Layout and Style tabs via jQuery UI tabs option (`#459`).
 - **Gadgets & Assembly (`#255`, `#467`, `#475`, `#1161`):** Sent `searchFields` as a flat JSON object to fix Pages/Assets by Status gadget deserialization (`#255`); rendered valid JSON for `protectedRegionInformation` in `sys_assembly.vm` (`#467`); avoided nesting staging paths in widget `.ppkg` entries (`#475`); fixed dashboard proxy scheme fallback and spec retrieval logging (`#1161` legacy).
 - **Rich Text, Selects, Browser & Categories (`#13`, `#324`, `#335`, `#1169`, `#1171`, `#1173`):**
@@ -96,6 +100,10 @@ Installations upgraded from earlier 8.1.x releases could retain legacy MySQL Con
 
 ### Upgrade, Installer & Platform
 
+- **Windows DTS Service Startup (`#509`):** Fixed four root causes preventing `PercussionProductionDTS` and `PercussionStagingDTS` from starting post-install: isolated Procrun `PR_*` environment variables in `install-jetty-service.bat` and DTS service scripts, auto-detected `jvm.dll` across standalone JRE/JDK and bundled JDK 8 layouts, passed `-Djava.io.tmpdir` and explicit `NT AUTHORITY\LocalService` ACLs so rewritten config files stay readable, and aligned service JVM options/classpath with `TomcatStartup.bat` and `setenv.bat`.
+- **Linux Jetty Forked-JVM Shutdown & PID Security (`#495`):** Updated `rxjetty.sh` and `StopJetty.sh` to stop `--exec` forked server JVMs gracefully first via exact `/proc/<pid>/cmdline` matching before stopping the `start.jar` launcher, and changed `/var/run/rxjetty/${SERVICE_NAME}` permissions in `install-jetty-service.sh` to `chmod 755` to satisfy Debian/Ubuntu `start-stop-daemon` pidfile checks.
+- **Derby Upgrade ClassLoader Cleanup (`#507`):** Shut down the isolated embedded Derby engine and closed the dedicated `URLClassLoader` in `PSUpgradeDerby.execute()`'s `finally` block, preventing Windows JAR file-handle locks and classloader leaks across sequential database upgrades.
+- **Hibernate JPA `CriteriaQuery` Fixes (`#501`):** Fixed four remaining `CriteriaQuery` migration bugs in `PSConfigStatusMgr` (`findLastSuccessfulConfigStatus`, `findConfigStatus`, `deleteConfigStatus`) and `PSSystemService.findSharedPropertiesByName` (restored `LIKE` wildcard matching).
 - **Pre-8.1.5 Save-Assets Rescan Gate (`#484`):** Only forces a save-assets rescan when upgrading from pre-8.1.5 versions.
 - **Installer & Service Fixes (`#125`, `#280`, `#283`, `#327`, `#1166`):** Fixed Windows service file permissions and Linux DTS service self-stop (`#327`), loaded embedded Derby via a dedicated class loader without reloading on the task class loader (`#280`, `#283`), disabled zip-bomb caps during installer self-extraction (`#125`), and fixed install failure on `buildid` (`#1166` legacy).
 - **Jetty `init.d` & SSL (`#68`, `#207`, `#272`, `#278`):** Fixed `init.d` stop/start behavior with `start-stop-daemon` and DB ordering (`#68`, `#272`), closed an unterminated XML comment in `jetty-ssl-context.xml` (`#278`), and vendored `upstream/etc/jetty.xml` to silence `Ignored arg` warnings (`#207`).
@@ -146,7 +154,7 @@ To eliminate Maven Dependabot advisories while preserving Java 8 compatibility (
 - **ActiveMQ (`CVE-2023-46604`, `CVE-2025-27533`):** In-VM `vm://localhost` transport only (`<transportConnectors/>` empty) with `simpleAuthenticationPlugin`.
 - **Tomcat 9 (`CVE-2020-1938` Ghostcat, `#132`):** `SecurityListener` enabled, `allowedRequestAttributesPattern` configured, AJP stripped.
 - **Xerces JAXP (`CVE-2013-4002`, `#136`):** `PSDocumentBuilderFactoryImpl` & `PSTransformerFactoryImpl` enforce `disallow-doctype-decl=true` and `FEATURE_SECURE_PROCESSING`.
-- **Hibernate ORM (`CVE-2019-14900`, `CVE-2020-25638`, `CVE-2026-0603`, `#224`):** `literal_handling_mode=bind`, `use_sql_comments=false`, `containsUnsafeIdentifierChar` guard, and `HibernateConfigAuditTest`.
+- **Hibernate ORM (`CVE-2019-14900`, `CVE-2020-25638`, `CVE-2026-0603`, `#224`) & Validator EL Hardening (`#493`):** `literal_handling_mode=bind`, `use_sql_comments=false`, `containsUnsafeIdentifierChar` guard, `ParameterMessageInterpolator` in `system/src/main/resources/META-INF/validation.xml` (disabling Unified EL evaluation while preserving `{parameter}` placeholder resolution as defense-in-depth), and `HibernateConfigAuditTest`.
 - **Commons BeanUtils (`CVE-2014-0114`, `#110`):** `PSBeanUtilsSafe` blocking `class`/`classLoader` properties.
 - **Commons Collections (`CVE-2015-6420`, `CVE-2015-7501`, `#177`):** `-Dorg.apache.commons.collections.enableUnsafeSerialization=false` at JVM startup.
 - **MyFaces (`CVE-2010-2057`, `CVE-2011-4367`, `#157`):** `PSEnsureMyFacesSecret` startup process (`SECRET`, `COMPRESS_VIEW_STATE=false`, `strict_jar_in_filesystem=true`).
@@ -243,7 +251,8 @@ Closed CodeQL alerts across Java and JavaScript codebases, including:
 ## Testing & QA Automation
 
 - Expanded Playwright QA widget test suite (`#253` / `#331`–`#450`) covering Archive List, Blog List, Blog Post, Calendar 2.0, Category List, Comments / Comments Form, Cookie Consent, Default Language, Directory (Organization/Department/Person), Event, File Auto-List, Form, Image Auto-List, Image Slider, jQuery UI, Like, Local Language, Login, Navigation, Page Auto List, Polls, Registration, Result, Rich Text, RSS, Secure Login, Simple Text, Social Buttons, Tag List, Title, and Twitter Cards.
-- Added automated security/config audit tests (`HibernateConfigAuditTest`, `Base64IntrinsicsConfigAuditTest`) and MySQL upgrade regression checks (`check-legacy-mysql-connector.py`, `test-mysql-connector-upgrade.py`).
+- Added automated security/config audit tests (`HibernateConfigAuditTest`, `Base64IntrinsicsConfigAuditTest`), MySQL upgrade regression checks (`check-legacy-mysql-connector.py`, `test-mysql-connector-upgrade.py`), and targeted unit tests for search, `CriteriaQuery` migrations, and Windows DTS pre-install (`#495`, `#496`, `#499`, `#501`, `#509`).
+- Fixed Windows unit-test portability in `PSSysAssemblyJQueryUiMacroTest` (CRLF-agnostic assertions, `#503`), `PSCalendarTwoWidgetLanguageTest` and `PSThemeServiceTest` (path-separator normalization and symlink `Assume` guards, `#505`), and `PSUpgradeDerbyTest` (Derby `URLClassLoader` cleanup and TCCL restoration, `#507`).
 - Added Dependabot Java 8 ignore guardrails (`#19`, `#24`) and `enforce-banned-eol-dependencies` Maven Enforcer rule.
 
 ---
