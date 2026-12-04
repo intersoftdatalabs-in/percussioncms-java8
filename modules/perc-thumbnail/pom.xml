@@ -4,11 +4,11 @@
     <parent>
         <groupId>com.percussion</groupId>
         <artifactId>core</artifactId>
-        <version>8.1.8</version>
+        <version>8.1.9-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>perc-thumbnail</artifactId>
-    <version>8.1.8</version>
+    <version>8.1.9-SNAPSHOT</version>
     <properties>
         <version.arquillian>1.10.0.Final</version.arquillian>
         <version.shrinkwrap>1.0.0-cr-3</version.shrinkwrap>
@@ -23,7 +23,7 @@
         <dependency>
             <groupId>com.percussion</groupId>
             <artifactId>rxutils</artifactId>
-            <version>8.1.8</version>
+            <version>8.1.9-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>org.apache.commons</groupId>
@@ -138,7 +138,7 @@
         <dependency>
             <groupId>com.percussion</groupId>
             <artifactId>rxutils</artifactId>
-            <version>8.1.8</version>
+            <version>8.1.9-SNAPSHOT</version>
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
@@ -161,7 +161,7 @@
             <url>https://repo.maven.apache.org/maven2</url>
         </repository>
     </repositories>
-    <build/>
+    <build />
     <profiles>
         <profile>
             <id>populate-nexus</id>
@@ -191,11 +191,11 @@
                                 <phase>process-resources</phase>
                                 <configuration>
                                     <target>
-                                        <mkdir dir="${download-folder}"/>
-                                        <echo message="download windows archive"/>
-                                        <get dest="${download-folder}" src="${windows.url}"/>
-                                        <echo message="download linux archive"/>
-                                        <get dest="${download-folder}" src="${linux.url}"/>
+                                        <mkdir dir="${download-folder}" />
+                                        <echo message="download windows archive" />
+                                        <get dest="${download-folder}" src="${windows.url}" />
+                                        <echo message="download linux archive" />
+                                        <get dest="${download-folder}" src="${linux.url}" />
                                     </target>
                                 </configuration>
                             </execution>
