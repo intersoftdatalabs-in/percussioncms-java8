@@ -1,4 +1,7 @@
 @echo off
+setlocal
+REM Clear inherited Procrun PR_* variables so another service script cannot override these flags (#508).
+for /f "delims==" %%V in ('set PR_ 2^>nul') do set "%%V="
 
 
 IF "%1"=="" (
@@ -48,7 +51,13 @@ set PR_LOGLEVEL=Error
 
 CALL :NORMALIZEPATH "%JETTY_ROOT%..\JRE"
 set JAVA_HOME=%RETVAL%
-set PR_JVM="%JAVA_HOME%\bin\server\jvm.dll"
+if exist "%JAVA_HOME%\bin\server\jvm.dll" (
+  set PR_JVM="%JAVA_HOME%\bin\server\jvm.dll"
+) else if exist "%JAVA_HOME%\jre\bin\server\jvm.dll" (
+  set PR_JVM="%JAVA_HOME%\jre\bin\server\jvm.dll"
+) else (
+  set PR_JVM=auto
+)
 set PR_CLASSPATH="%JETTY_HOME%\start.jar;%JAVA_HOME%\lib\tools.jar"
 
 @REM JVM Configuration
