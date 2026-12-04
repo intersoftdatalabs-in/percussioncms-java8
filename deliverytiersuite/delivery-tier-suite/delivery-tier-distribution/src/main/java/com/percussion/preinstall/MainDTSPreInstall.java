@@ -263,21 +263,38 @@ public class MainDTSPreInstall {
     System.out.println("Install Dir:" + dir);
     System.out.println("Java Executable:" + javabin);
 
+    // On Windows, Ant temp files keep the tmpdir ACL, so java.io.tmpdir must be under the install
+    // dir or LocalService cannot read the rewritten files (#326, #508).
+    Path antTempDir = installDir.toAbsolutePath().resolve("temp");
+    Files.createDirectories(antTempDir);
+
     ProcessBuilder builder =
-        new ProcessBuilder(
-                javabin,
-                "-Dinstall.prod.dts=" + isProduction,
-                "-Dfile.encoding=UTF8",
-                "-Dsun.jnu.encoding=UTF8",
-                "-Dinstall.dir=" + dir,
-                "-Drxdeploydir=" + dir,
-                "-jar",
-                jar.toAbsolutePath().toString(),
-                "-f",
-                ANT_INSTALL)
-            .directory(execPath.toFile());
+        buildAntProcessBuilder(javabin, isProduction, installDir, antTempDir, jar, execPath);
     Process process = builder.inheritIO().start();
     process.waitFor();
     return process.exitValue();
+  }
+
+  static ProcessBuilder buildAntProcessBuilder(
+      String javabin,
+      String isProduction,
+      Path installDir,
+      Path antTempDir,
+      Path jar,
+      Path execPath) {
+    String dir = installDir.toAbsolutePath().toString();
+    return new ProcessBuilder(
+            javabin,
+            "-Dinstall.prod.dts=" + isProduction,
+            "-Dfile.encoding=UTF8",
+            "-Dsun.jnu.encoding=UTF8",
+            "-Djava.io.tmpdir=" + antTempDir.toAbsolutePath(),
+            "-Dinstall.dir=" + dir,
+            "-Drxdeploydir=" + dir,
+            "-jar",
+            jar.toAbsolutePath().toString(),
+            "-f",
+            ANT_INSTALL)
+        .directory(execPath.toFile());
   }
 }
