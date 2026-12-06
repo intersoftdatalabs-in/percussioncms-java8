@@ -202,3 +202,5 @@ Apache License 2.0 — see [LICENSE](LICENSE) for details.
 
 **Maintained with care by Intersoft Data Labs**  
 Questions? Open an issue or reach out via the [support portal](https://percussionsupport.intsof.com).
+
+This project follows the [Universal Code v1.0.1](docs/policies/UC-v1.0.1.md) (vendored; [upstream](https://github.com/monkeyking-hq/universal-code)).
