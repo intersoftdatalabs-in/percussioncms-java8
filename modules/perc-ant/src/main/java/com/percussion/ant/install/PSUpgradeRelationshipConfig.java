@@ -20,9 +20,9 @@ package com.percussion.ant.install;
 import com.percussion.design.objectstore.PSRelationshipConfig;
 import com.percussion.error.PSExceptionUtils;
 import com.percussion.install.IPSUpgradeModule;
+import com.percussion.install.InstallUtil;
 import com.percussion.install.PSLogger;
 import com.percussion.tablefactory.PSJdbcDbmsDef;
-import com.percussion.tablefactory.install.RxLogTables;
 import com.percussion.util.PSProperties;
 import com.percussion.util.PSSqlHelper;
 import com.percussion.utils.jdbc.PSJdbcUtils;
@@ -54,10 +54,17 @@ public class PSUpgradeRelationshipConfig extends PSAction {
 
       if (!(strRootDir.endsWith(File.separator))) strRootDir += File.separator;
 
+      InstallUtil.setRootDir(strRootDir);
       props = new PSProperties(strRootDir + IPSUpgradeModule.REPOSITORY_PROPFILEPATH);
       props.setProperty(PSJdbcDbmsDef.PWD_ENCRYPTED_PROPERTY, "Y");
       dbmsDef = new PSJdbcDbmsDef(props);
-      try (Connection conn = RxLogTables.createConnection(props)) {
+      try (Connection conn =
+          InstallUtil.createConnection(
+              dbmsDef.getDriver(),
+              dbmsDef.getServer(),
+              dbmsDef.getDataBase(),
+              dbmsDef.getUserId(),
+              dbmsDef.getPassword())) {
 
         if (conn == null) {
           PSLogger.logError(
