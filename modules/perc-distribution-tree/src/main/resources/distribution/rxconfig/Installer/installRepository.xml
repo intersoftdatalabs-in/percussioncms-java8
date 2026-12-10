@@ -352,6 +352,7 @@
                        qualifyViewNames=""
                        sqlSqlServer="sp_rename 'RXS_CT_GENERIC.USAGE', 'PUSAGE', 'COLUMN';"
                        sqlDerby="RENAME COLUMN RXS_CT_GENERIC.USAGE TO PUSAGE"
+                       sqlMysql="ALTER TABLE RXS_CT_GENERIC CHANGE COLUMN `USAGE` PUSAGE VARCHAR(1) NULL;"
                        sql="ALTER TABLE RXS_CT_GENERIC rename column USAGE to PUSAGE;"
                        failonerror="false" silenceerrors="false"
         />
