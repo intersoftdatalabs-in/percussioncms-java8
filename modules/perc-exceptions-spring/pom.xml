@@ -4,11 +4,11 @@
     <parent>
         <groupId>com.percussion</groupId>
         <artifactId>core</artifactId>
-        <version>8.1.8.5</version>
+        <version>8.1.8.6-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>perc-exceptions-spring</artifactId>
-    <version>8.1.8.5</version>
+    <version>8.1.8.6-SNAPSHOT</version>
     <packaging>jar</packaging>
     <description>Spring related exceptions</description>
     <dependencies>
@@ -32,7 +32,7 @@
         <dependency>
             <groupId>com.percussion</groupId>
             <artifactId>rxutils</artifactId>
-            <version>8.1.8.5</version>
+            <version>8.1.8.6-SNAPSHOT</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -45,6 +45,6 @@
         </dependency>
     </dependencies>
     <build>
-        <plugins/>
+        <plugins />
     </build>
 </project>
