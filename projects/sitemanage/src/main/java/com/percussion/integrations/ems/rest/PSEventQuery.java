@@ -17,12 +17,14 @@
 
 package com.percussion.integrations.ems.rest;
 
+import com.fasterxml.jackson.annotation.JsonRootName;
 import java.util.List;
 import javax.xml.bind.annotation.XmlAccessType;
 import javax.xml.bind.annotation.XmlAccessorType;
 import javax.xml.bind.annotation.XmlRootElement;
 
-@XmlRootElement
+@XmlRootElement(name = "psEventQuery")
+@JsonRootName("psEventQuery")
 @XmlAccessorType(XmlAccessType.FIELD)
 public class PSEventQuery {
 
