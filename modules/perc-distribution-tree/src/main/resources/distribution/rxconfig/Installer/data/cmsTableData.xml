@@ -560,7 +560,7 @@
             <column name="HIDEFROMMENU">1</column>
             <column name="OBJECTTYPE">2</column>
         </row>
-        <row action="r" onTableCreateOnly="no">
+        <row action="i" onTableCreateOnly="yes">
             <column name="CONTENTTYPEID">313</column>
             <column name="VERSION">0</column>
             <column name="CONTENTTYPENEWREQUEST">../psx_cerffNavImage/rffNavImage.html</column>
@@ -572,7 +572,7 @@
             <column name="HIDEFROMMENU">0</column>
             <column name="OBJECTTYPE">1</column>
         </row>
-        <row action="r" onTableCreateOnly="no">
+        <row action="i" onTableCreateOnly="yes">
             <column name="CONTENTTYPEID">314</column>
             <column name="VERSION">0</column>
             <column name="CONTENTTYPENEWREQUEST">../psx_cerffNavon/rffNavon.html</column>
@@ -584,7 +584,7 @@
             <column name="HIDEFROMMENU">0</column>
             <column name="OBJECTTYPE">1</column>
         </row>
-        <row action="r" onTableCreateOnly="no">
+        <row action="i" onTableCreateOnly="yes">
             <column name="CONTENTTYPEID">315</column>
             <column name="VERSION">0</column>
             <column name="CONTENTTYPENEWREQUEST">../psx_cerffNavTree/rffNavTree.html</column>
