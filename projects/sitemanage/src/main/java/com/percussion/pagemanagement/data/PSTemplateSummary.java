@@ -192,7 +192,7 @@ public class PSTemplateSummary extends PSAbstractPersistantObject {
    * @param srcTemplate the new source template name, never <code>null</code> or empty.
    */
   public void setSourceTemplateName(String srcTemplate) {
-    if (srcTemplate.length() > MAX_SOURCE_TEMPLATE)
+    if (srcTemplate != null && srcTemplate.length() > MAX_SOURCE_TEMPLATE)
       srcTemplate = srcTemplate.substring(0, MAX_SOURCE_TEMPLATE);
 
     this.sourceTemplateName = srcTemplate;
@@ -203,7 +203,7 @@ public class PSTemplateSummary extends PSAbstractPersistantObject {
   }
 
   public void setType(String type) {
-    if (type.length() > MAX_TYPE) type = type.substring(0, MAX_TYPE);
+    if (type != null && type.length() > MAX_TYPE) type = type.substring(0, MAX_TYPE);
 
     this.type = type;
   }
