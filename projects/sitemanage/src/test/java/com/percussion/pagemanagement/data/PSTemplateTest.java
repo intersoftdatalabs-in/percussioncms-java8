@@ -2,6 +2,7 @@ package com.percussion.pagemanagement.data;
 
 import static org.junit.Assert.*;
 
+import com.percussion.share.dao.PSSerializerUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -158,6 +159,31 @@ public class PSTemplateTest {
         testTemplate.getProtectedRegion());
     assertEquals(
         PSTemplateSummary.MAX_PROTECTED_REGION, testTemplate.getProtectedRegion().length());
+  }
+
+  @Test
+  public void testSummaryNullFieldsAndCopyFullToSummary() {
+    PSTemplateSummary summary = new PSTemplateSummary();
+    summary.setType(null);
+    summary.setSourceTemplateName(null);
+    summary.setLabel(null);
+    assertNull(summary.getType());
+    assertNull(summary.getSourceTemplateName());
+    assertNull(summary.getLabel());
+
+    PSTemplate template = new PSTemplate();
+    template.setId(ID);
+    template.setName(NAME);
+    template.setLabel(LABEL);
+    template.setType(null);
+    template.setSourceTemplateName(null);
+
+    PSTemplateSummary copied = new PSTemplateSummary();
+    PSSerializerUtils.copyFullToSummary(template, copied);
+    assertNull(copied.getType());
+    assertNull(copied.getSourceTemplateName());
+    assertEquals(NAME, copied.getName());
+    assertEquals(LABEL, copied.getLabel());
   }
 
   @After
