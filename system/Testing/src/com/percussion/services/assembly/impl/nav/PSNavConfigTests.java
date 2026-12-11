@@ -1,5 +1,5 @@
 /*
- * Copyright 1999-2023 Percussion Software, Inc.
+ * Copyright 1999-2026 Percussion Software, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -51,6 +51,15 @@ public class PSNavConfigTests {
     IPSAssemblyService srv = mockAssemblyService(null);
     PSNavSlotResolver.resolveConfiguredSlots(
         srv, Arrays.asList("perc.nav.subMenu", "rffNavSubmenu"), "menu");
+  }
+
+  @Test
+  public void testResolveConfiguredSlotsReturnsEmptyWhenSlotNamesEmpty() {
+    IPSAssemblyService srv = mockAssemblyService(null);
+    List<PSSlotType> slots =
+        PSNavSlotResolver.resolveConfiguredSlots(srv, Collections.emptyList(), "menu");
+
+    assertEquals(0, slots.size());
   }
 
   private static IPSAssemblyService mockAssemblyService(String existingSlotName) {

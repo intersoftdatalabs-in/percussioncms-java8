@@ -1,5 +1,5 @@
 /*
- * Copyright 1999-2023 Percussion Software, Inc.
+ * Copyright 1999-2026 Percussion Software, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -52,6 +52,8 @@ final class PSNavSlotResolver {
             PSExceptionUtils.getMessageForLog(e));
       }
     }
+    // An empty slotNames collection intentionally returns an empty list; only fail when configured
+    // slot names are provided and none resolve.
     if (resolved.isEmpty() && lastError != null) {
       String msg = "Failed to find any " + slotKind + " slot from: " + slotNames;
       log.error("{} Error: {}", msg, PSExceptionUtils.getMessageForLog(lastError));
