@@ -208,7 +208,12 @@ public class PSSiteMapGeneratorTask implements IPSEditionTask {
             continue;
           }
         } catch (Exception e) {
-          throw new RuntimeException(e);
+          log.warn(
+              "Unable to check rx:page_noindex for item {} (contentId={}); skipping sitemap entry: {}",
+              s.getLocation(),
+              s.getContentId(),
+              PSExceptionUtils.getMessageForLog(e));
+          continue;
         }
         if (s.getStatus().equals(IPSSiteItem.Status.SUCCESS)
             && s.getOperation().equals(IPSSiteItem.Operation.PUBLISH)) {
@@ -237,6 +242,17 @@ public class PSSiteMapGeneratorTask implements IPSEditionTask {
     }
     Property currentItemProperty = currentItem.getProperty("rx:page_noindex");
     if (currentItemProperty == null) {
+      return false;
+    }
+    if (currentItemProperty.isMultiple()) {
+      Value[] values = currentItemProperty.getValues();
+      if (values != null) {
+        for (Value value : values) {
+          if (value != null && "true".equals(value.getString())) {
+            return true;
+          }
+        }
+      }
       return false;
     }
     Value value = currentItemProperty.getValue();

@@ -74,23 +74,50 @@ public class PSSiteMapGeneratorTaskTests {
 
     Node visibleNode = mockNode(true, "false");
     assertFalse(PSSiteMapGeneratorTask.isHiddenFromSearch(visibleNode));
+
+    Node nullValueNode = mockNode(true, null);
+    assertFalse(PSSiteMapGeneratorTask.isHiddenFromSearch(nullValueNode));
+
+    Node nullStringNode = mockNode(true, false, mockValue(null));
+    assertFalse(PSSiteMapGeneratorTask.isHiddenFromSearch(nullStringNode));
+
+    Node multiHiddenNode = mockNode(true, true, mockValue("false"), mockValue("true"));
+    assertTrue(PSSiteMapGeneratorTask.isHiddenFromSearch(multiHiddenNode));
+
+    Node multiVisibleNode = mockNode(true, true, mockValue("false"));
+    assertFalse(PSSiteMapGeneratorTask.isHiddenFromSearch(multiVisibleNode));
+  }
+
+  private static Value mockValue(String propValue) {
+    return (Value)
+        Proxy.newProxyInstance(
+            Value.class.getClassLoader(),
+            new Class<?>[] {Value.class},
+            (p, m, a) -> "getString".equals(m.getName()) ? propValue : null);
   }
 
   private static Node mockNode(boolean hasProperty, String propValue) {
-    Value value =
-        propValue == null
-            ? null
-            : (Value)
-                Proxy.newProxyInstance(
-                    Value.class.getClassLoader(),
-                    new Class<?>[] {Value.class},
-                    (p, m, a) -> "getString".equals(m.getName()) ? propValue : null);
+    return mockNode(hasProperty, false, propValue == null ? null : mockValue(propValue));
+  }
+
+  private static Node mockNode(boolean hasProperty, boolean isMultiple, Value... values) {
     Property property =
         (Property)
             Proxy.newProxyInstance(
                 Property.class.getClassLoader(),
                 new Class<?>[] {Property.class},
-                (p, m, a) -> "getValue".equals(m.getName()) ? value : null);
+                (p, m, a) -> {
+                  if ("isMultiple".equals(m.getName())) {
+                    return isMultiple;
+                  }
+                  if ("getValues".equals(m.getName())) {
+                    return values;
+                  }
+                  if ("getValue".equals(m.getName())) {
+                    return values != null && values.length > 0 ? values[0] : null;
+                  }
+                  return null;
+                });
     return (Node)
         Proxy.newProxyInstance(
             Node.class.getClassLoader(),
