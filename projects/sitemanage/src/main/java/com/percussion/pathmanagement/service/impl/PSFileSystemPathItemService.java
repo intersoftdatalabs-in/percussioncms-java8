@@ -178,7 +178,11 @@ public abstract class PSFileSystemPathItemService implements IPSPathService {
 
     // This method always adds a slash at the end of the path, never mind if
     // it's a folder or a file.
-    if (!item.getPath().endsWith("/")) item.setPath(item.getPath() + "/");
+    if ("/".equals(path)) {
+      item.setPath("/");
+    } else if (!item.getPath().endsWith("/")) {
+      item.setPath(item.getPath() + "/");
+    }
 
     return item;
   }
