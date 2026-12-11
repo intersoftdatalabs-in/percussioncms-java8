@@ -4,11 +4,11 @@
     <parent>
         <groupId>com.percussion</groupId>
         <artifactId>core</artifactId>
-        <version>8.1.8.6-SNAPSHOT</version>
+        <version>8.1.8.10</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>perc-system</artifactId>
-    <version>8.1.8.6-SNAPSHOT</version>
+    <version>8.1.8.10</version>
     <packaging>jar</packaging>
     <dependencies>
         <dependency>
@@ -978,7 +978,7 @@
         <dependency>
             <groupId>com.percussion</groupId>
             <artifactId>perc-i18n</artifactId>
-            <version>8.1.8.6-SNAPSHOT</version>
+            <version>8.1.8.10</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
