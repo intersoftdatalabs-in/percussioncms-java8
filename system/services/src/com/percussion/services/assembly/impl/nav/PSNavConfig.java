@@ -964,18 +964,8 @@ public class PSNavConfig
          return menuSlotTypes;
 
       IPSAssemblyService srv = PSAssemblyServiceLocator.getAssemblyService();
-
-         for(String s : getNavSubMenuSlotNames()) {
-            try {
-               IPSTemplateSlot slot = srv.findSlotByName(s);
-               menuSlotTypes.add(new PSSlotType(slot));
-            }catch (PSAssemblyException e){
-                  String msg = "Failed to find menu slot: " + s;
-               log.error("{} Error: {}",msg, PSExceptionUtils.getMessageForLog(e));
-                  throw new PSNavException(msg, e);
-               }
-         }
-
+      menuSlotTypes.addAll(
+            PSNavSlotResolver.resolveConfiguredSlots(srv, getNavSubMenuSlotNames(), "menu"));
       return menuSlotTypes;
    }
 
@@ -995,18 +985,8 @@ public class PSNavConfig
          return navImageSlotTypes;
 
       IPSAssemblyService srv = PSAssemblyServiceLocator.getAssemblyService();
-
-      for(String s : getNavImageSlotNames()) {
-         try {
-            IPSTemplateSlot slot = srv.findSlotByName(s);
-            menuSlotTypes.add(new PSSlotType(slot));
-         }catch (PSAssemblyException e){
-            String msg = "Failed to find image slot: " + s;
-            log.error("{} Error: {}",msg, PSExceptionUtils.getMessageForLog(e));
-            throw new PSNavException(msg, e);
-         }
-      }
-
+      navImageSlotTypes.addAll(
+            PSNavSlotResolver.resolveConfiguredSlots(srv, getNavImageSlotNames(), "image"));
       return navImageSlotTypes;
    }
 
@@ -1019,18 +999,9 @@ public class PSNavConfig
       }
 
       IPSAssemblyService srv = PSAssemblyServiceLocator.getAssemblyService();
-
-      for(String s : getNavLandingPageSlotNames()) {
-         try {
-            IPSTemplateSlot slot = srv.findSlotByName(s);
-            navLandingPageSlotTypes.add(new PSSlotType(slot));
-         }catch (PSAssemblyException e){
-            String msg = "Failed to find landing page slot: " + s;
-            log.error("{} Error: {}",msg, PSExceptionUtils.getMessageForLog(e));
-            throw new PSNavException(msg, e);
-         }
-      }
-
+      navLandingPageSlotTypes.addAll(
+            PSNavSlotResolver.resolveConfiguredSlots(
+                  srv, getNavLandingPageSlotNames(), "landing page"));
       return navLandingPageSlotTypes;
    }
 
