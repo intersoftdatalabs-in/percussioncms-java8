@@ -313,6 +313,9 @@ public class PSPubServerService implements IPSPubServerService {
     serverName = getPubServerName(serverName);
 
     IPSSite site = findSite(siteId);
+    if (site == null) {
+      throw new PSPubServerServiceException("Invalid site " + siteId);
+    }
     String siteName = (site.getName() != null) ? site.getName().trim() : "";
     serverName = (serverName != null) ? serverName.trim() : "";
 
@@ -417,6 +420,9 @@ public class PSPubServerService implements IPSPubServerService {
 
     try {
       IPSSite site = findSite(siteId);
+      if (site == null) {
+        throw new PSPubServerServiceException("Invalid site " + siteId);
+      }
 
       PSPubServer server = null;
       try {
@@ -640,6 +646,9 @@ public class PSPubServerService implements IPSPubServerService {
     }
 
     IPSSite site = findSite(siteId);
+    if (site == null) {
+      throw new IllegalArgumentException("Invalid site " + siteId);
+    }
 
     IPSPubServer server = pubServerDao.findPubServer(site.getDefaultPubServer());
 
@@ -1879,9 +1888,11 @@ public class PSPubServerService implements IPSPubServerService {
   }
 
   /**
-   * Return the GUID for the given id supplied as parameter
+   * Finds a site by its GUID/numeric ID, falling back to site name lookup if not found or not a
+   * valid GUID.
    *
-   * @param siteId the site id to build the GUID
+   * @param siteId the site ID/GUID or site name
+   * @return the matching site, or {@code null} if not found
    */
   private IPSSite findSite(String siteId) {
     return findSiteByIdOrName(siteMgr, guidMgr, siteId);
@@ -1906,10 +1917,6 @@ public class PSPubServerService implements IPSPubServerService {
           siteIdOrName);
     }
     return siteMgr.findSite(siteIdOrName);
-  }
-
-  private IPSGuid getSiteGuid(String siteId) {
-    return guidMgr.makeGuid(siteId, PSTypeEnum.SITE);
   }
 
   /**

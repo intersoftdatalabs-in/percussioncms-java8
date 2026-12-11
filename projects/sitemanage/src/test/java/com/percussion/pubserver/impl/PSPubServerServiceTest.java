@@ -62,6 +62,17 @@ public class PSPubServerServiceTest {
     assertNull(PSPubServerService.findSiteByIdOrName(siteMgr, guidMgr, null));
   }
 
+  @Test
+  public void testFindSiteByIdOrNameFallsBackToNameWhenNumericGuidNotFound() {
+    IPSSite namedSite = mockSite("999");
+    IPSSiteManager matchingSiteMgr = mockSiteManager(null, null, "999", namedSite);
+    IPSSiteManager missingSiteMgr = mockSiteManager(null, null, null, null);
+    IPSGuidManager guidMgr = mockGuidManager();
+
+    assertSame(namedSite, PSPubServerService.findSiteByIdOrName(matchingSiteMgr, guidMgr, "999"));
+    assertNull(PSPubServerService.findSiteByIdOrName(missingSiteMgr, guidMgr, "999"));
+  }
+
   private static IPSSite mockSite(String name) {
     return (IPSSite)
         Proxy.newProxyInstance(
