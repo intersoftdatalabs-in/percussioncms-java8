@@ -156,6 +156,7 @@ npx playwright test tests/login.spec.js  # Single test
 | sitemanage         | projects/sitemanage        | Backend for UI    |
 | rest               | rest                       | REST API          |
 | perc-toolkit       | modules/perc-toolkit       | Toolkit utilities |
+| ai-shared-release  | modules/ai-shared-release  | Shipped AI skills (`sys_resources/ai-tools/`) |
 | perc-qa-automation | modules/perc-qa-automation | Playwright tests  |
 
 ## Additional Guidelines
