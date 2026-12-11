@@ -66,6 +66,7 @@ public class PSWebResourcesPathItemService extends PSFileSystemPathItemService {
     PSPathItem rootItem = findItem("/");
 
     rootItem.setName(rootName);
+    rootItem.setPath("/");
 
     String fullFolderPath = getFullFolderPath("/");
     rootItem.setFolderPath(fullFolderPath);

@@ -61,6 +61,7 @@ import java.io.File;
 import java.util.*;
 import javax.jcr.Node;
 import javax.jcr.Property;
+import javax.jcr.RepositoryException;
 import javax.jcr.Value;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -202,19 +203,17 @@ public class PSSiteMapGeneratorTask implements IPSEditionTask {
           config.addOption(PSContentMgrOption.LAZY_LOAD_CHILDREN);
           List<Node> nodeList = contentMgr.findItemsByGUID(idList, config);
 
-          if (!nodeList.isEmpty()) {
-            Node currentItem = nodeList.get(0);
-            Property currentItemProperty = currentItem.getProperty("rx:page_noindex");
-            if (currentItemProperty != null) {
-              Value value = currentItemProperty.getValue();
-              if (value != null && value.getString() != null && value.getString().equals("true")) {
-                // "Hide page from Web search engine" is checked to true so bypassing this asset
-                continue;
-              }
-            }
+          if (!nodeList.isEmpty() && isHiddenFromSearch(nodeList.get(0))) {
+            // "Hide page from Web search engine" is checked to true so bypassing this asset
+            continue;
           }
         } catch (Exception e) {
-          throw new RuntimeException(e);
+          log.warn(
+              "Unable to check rx:page_noindex for item {} (contentId={}); skipping sitemap entry: {}",
+              s.getLocation(),
+              s.getContentId(),
+              PSExceptionUtils.getMessageForLog(e));
+          continue;
         }
         if (s.getStatus().equals(IPSSiteItem.Status.SUCCESS)
             && s.getOperation().equals(IPSSiteItem.Operation.PUBLISH)) {
@@ -235,6 +234,29 @@ public class PSSiteMapGeneratorTask implements IPSEditionTask {
       wsg.writeSitemapsWithIndex();
       log.info("Wrote {} entries to generated sitemap.", count);
     }
+  }
+
+  static boolean isHiddenFromSearch(Node currentItem) throws RepositoryException {
+    if (currentItem == null || !currentItem.hasProperty("rx:page_noindex")) {
+      return false;
+    }
+    Property currentItemProperty = currentItem.getProperty("rx:page_noindex");
+    if (currentItemProperty == null) {
+      return false;
+    }
+    if (currentItemProperty.isMultiple()) {
+      Value[] values = currentItemProperty.getValues();
+      if (values != null) {
+        for (Value value : values) {
+          if (value != null && "true".equals(value.getString())) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+    Value value = currentItemProperty.getValue();
+    return value != null && "true".equals(value.getString());
   }
 
   public static String getSiteMapDirForJob(long jobId) {

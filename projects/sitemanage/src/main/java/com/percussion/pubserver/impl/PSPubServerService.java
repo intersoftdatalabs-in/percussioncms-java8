@@ -231,7 +231,7 @@ public class PSPubServerService implements IPSPubServerService {
     PSPubServer pubServer = null;
 
     try {
-      IPSSite site = siteMgr.findSite(getSiteGuid(siteId));
+      IPSSite site = findSite(siteId);
 
       if (site == null) {
         throw new PSPubServerServiceException("Invalid site " + siteId);
@@ -263,7 +263,10 @@ public class PSPubServerService implements IPSPubServerService {
 
     List<PSPublishServerInfo> serversList = new ArrayList<>();
     try {
-      IPSSite site = siteMgr.findSite(getSiteGuid(siteId));
+      IPSSite site = findSite(siteId);
+      if (site == null) {
+        throw new PSPubServerServiceException("Invalid site " + siteId);
+      }
       List<PSPubServer> servers = pubServerDao.findPubServersBySite(site.getGUID());
 
       if (servers == null) {
@@ -309,7 +312,10 @@ public class PSPubServerService implements IPSPubServerService {
 
     serverName = getPubServerName(serverName);
 
-    IPSSite site = siteMgr.findSite(getSiteGuid(siteId));
+    IPSSite site = findSite(siteId);
+    if (site == null) {
+      throw new PSPubServerServiceException("Invalid site " + siteId);
+    }
     String siteName = (site.getName() != null) ? site.getName().trim() : "";
     serverName = (serverName != null) ? serverName.trim() : "";
 
@@ -413,7 +419,10 @@ public class PSPubServerService implements IPSPubServerService {
     convertPasswordFromBase64(pubServerInfo);
 
     try {
-      IPSSite site = siteMgr.findSite(getSiteGuid(siteId));
+      IPSSite site = findSite(siteId);
+      if (site == null) {
+        throw new PSPubServerServiceException("Invalid site " + siteId);
+      }
 
       PSPubServer server = null;
       try {
@@ -553,7 +562,7 @@ public class PSPubServerService implements IPSPubServerService {
     boolean locked = tryToLockSite(siteId);
 
     try {
-      IPSSite site = siteMgr.findSite(getSiteGuid(siteId));
+      IPSSite site = findSite(siteId);
       PSPubServer pubServer = pubServerDao.findPubServer(getPubServerGuid(serverId));
 
       if (pubServer == null) {
@@ -636,7 +645,10 @@ public class PSPubServerService implements IPSPubServerService {
       throw new IllegalArgumentException(SITEID_NOT_BLANK);
     }
 
-    IPSSite site = siteMgr.findSite(getSiteGuid(siteId));
+    IPSSite site = findSite(siteId);
+    if (site == null) {
+      throw new IllegalArgumentException("Invalid site " + siteId);
+    }
 
     IPSPubServer server = pubServerDao.findPubServer(site.getDefaultPubServer());
 
@@ -657,7 +669,7 @@ public class PSPubServerService implements IPSPubServerService {
     boolean isStaging = false;
 
     try {
-      site = siteMgr.findSite(getSiteGuid(siteId));
+      site = findSite(siteId);
     } catch (Exception e) {
       log.error(
           "The site {} does not exist. Error: {}", siteId, PSExceptionUtils.getMessageForLog(e));
@@ -1876,12 +1888,35 @@ public class PSPubServerService implements IPSPubServerService {
   }
 
   /**
-   * Return the GUID for the given id supplied as parameter
+   * Finds a site by its GUID/numeric ID, falling back to site name lookup if not found or not a
+   * valid GUID.
    *
-   * @param siteId the site id to build the GUID
+   * @param siteId the site ID/GUID or site name
+   * @return the matching site, or {@code null} if not found
    */
-  private IPSGuid getSiteGuid(String siteId) {
-    return guidMgr.makeGuid(siteId, PSTypeEnum.SITE);
+  private IPSSite findSite(String siteId) {
+    return findSiteByIdOrName(siteMgr, guidMgr, siteId);
+  }
+
+  static IPSSite findSiteByIdOrName(
+      IPSSiteManager siteMgr, IPSGuidManager guidMgr, String siteIdOrName) {
+    if (isBlank(siteIdOrName)) {
+      return null;
+    }
+    try {
+      IPSGuid siteGuid = guidMgr.makeGuid(siteIdOrName, PSTypeEnum.SITE);
+      IPSSite site = siteMgr.findSite(siteGuid);
+      if (site != null) {
+        return site;
+      }
+    } catch (IllegalArgumentException e) {
+      // NumberFormatException is a subclass of IllegalArgumentException;
+      // fall through to lookup by site name.
+      log.debug(
+          "Site identifier '{}' is not a site GUID; falling back to lookup by site name",
+          siteIdOrName);
+    }
+    return siteMgr.findSite(siteIdOrName);
   }
 
   /**
