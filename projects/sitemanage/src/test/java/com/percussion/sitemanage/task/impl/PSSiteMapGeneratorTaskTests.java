@@ -18,9 +18,16 @@
 package com.percussion.sitemanage.task.impl;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import com.percussion.services.sitemgr.IPSSite;
 import com.percussion.services.sitemgr.data.PSSite;
+import java.lang.reflect.Proxy;
+import javax.jcr.Node;
+import javax.jcr.PathNotFoundException;
+import javax.jcr.Property;
+import javax.jcr.Value;
 import org.junit.Test;
 
 public class PSSiteMapGeneratorTaskTests {
@@ -53,5 +60,52 @@ public class PSSiteMapGeneratorTaskTests {
 
     result = PSSiteMapGeneratorTask.getCanonicalLocation(testSite, "/section1/index");
     assertEquals("/section1/", result);
+  }
+
+  @Test
+  public void testIsHiddenFromSearchHandlesMissingPropertyAndValues() throws Exception {
+    assertFalse(PSSiteMapGeneratorTask.isHiddenFromSearch(null));
+
+    Node withoutProp = mockNode(false, null);
+    assertFalse(PSSiteMapGeneratorTask.isHiddenFromSearch(withoutProp));
+
+    Node hiddenNode = mockNode(true, "true");
+    assertTrue(PSSiteMapGeneratorTask.isHiddenFromSearch(hiddenNode));
+
+    Node visibleNode = mockNode(true, "false");
+    assertFalse(PSSiteMapGeneratorTask.isHiddenFromSearch(visibleNode));
+  }
+
+  private static Node mockNode(boolean hasProperty, String propValue) {
+    Value value =
+        propValue == null
+            ? null
+            : (Value)
+                Proxy.newProxyInstance(
+                    Value.class.getClassLoader(),
+                    new Class<?>[] {Value.class},
+                    (p, m, a) -> "getString".equals(m.getName()) ? propValue : null);
+    Property property =
+        (Property)
+            Proxy.newProxyInstance(
+                Property.class.getClassLoader(),
+                new Class<?>[] {Property.class},
+                (p, m, a) -> "getValue".equals(m.getName()) ? value : null);
+    return (Node)
+        Proxy.newProxyInstance(
+            Node.class.getClassLoader(),
+            new Class<?>[] {Node.class},
+            (p, m, a) -> {
+              if ("hasProperty".equals(m.getName())) {
+                return hasProperty && a != null && "rx:page_noindex".equals(a[0]);
+              }
+              if ("getProperty".equals(m.getName())) {
+                if (!hasProperty) {
+                  throw new PathNotFoundException("Property rx:page_noindex not found");
+                }
+                return property;
+              }
+              return null;
+            });
   }
 }
