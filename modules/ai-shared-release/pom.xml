@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.percussion</groupId>
+        <artifactId>core</artifactId>
+        <version>8.1.9-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <artifactId>ai-shared-release</artifactId>
+    <packaging>pom</packaging>
+    <name>Percussion AI Shared Release</name>
+    <description>AI tools (skills, prompts, instructions, plugins) shipped with Percussion CMS. The
+        contents of src/main/resources/ are staged into the CMS install at
+        &lt;InstallDir&gt;/sys_resources/ai-tools/ by the perc-distribution-tree build. The customer
+        overlay at &lt;InstallDir&gt;/rx_resources/ai-tools/ is left empty and survives upgrades.</description>
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+</project>

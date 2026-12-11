@@ -61,6 +61,7 @@
         <module>modules/tlsutils</module>
         <module>modules/perc-toolkit</module>
         <module>modules/perc-taxonomy</module>
+        <module>modules/ai-shared-release</module>
         <module>modules/perc-distribution-tree</module>
     </modules>
     <scm>
