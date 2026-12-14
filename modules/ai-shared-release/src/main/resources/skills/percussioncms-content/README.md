@@ -13,6 +13,8 @@ PERC_CMS_PASS=your-password
 ```
 
 Or export `PERC_CMS_URL`, `PERC_CMS_USER`, and `PERC_CMS_PASS` in your environment.
+To avoid plaintext passwords, use `PERC_CMS_PASS_CMD`, `~/.netrc` (`~/_netrc` on
+Windows), or run interactively for a password prompt — see SKILL.md.
 
 > **Important:** Percussion CMS requires the `RX_USEBASICAUTH: true` header for HTTP Basic Auth on `/Rhythmyx/rest/*` endpoints (`scripts/perc_cms.py` sends this automatically).
 
@@ -38,4 +40,4 @@ Or export `PERC_CMS_URL`, `PERC_CMS_USER`, and `PERC_CMS_PASS` in your environme
 ./scripts/perc_cms.py --profile prod page publish MySite/Folder/page.html
 ```
 
-Pre-write JSON backups are automatically saved to `/tmp/perc-cms-backups/`.
+Pre-write JSON backups are automatically saved to `perc-cms-backups/` under the OS temp directory.

@@ -30,15 +30,35 @@ For full endpoint paths, JSON DTO schemas, and API caveats, see [rest-api.md](./
    ```
 2. **Environment variables:** `PERC_CMS_URL`, `PERC_CMS_USER`, and `PERC_CMS_PASS` (plus optional `--url` and `--user` CLI flags; password is never passed on the command line).
 
+**Avoiding plaintext passwords:** instead of `PERC_CMS_PASS`, set `PERC_CMS_PASS_CMD`
+(in the profile or environment) to a command that prints the password, or use
+`~/.netrc` (`~/_netrc` on Windows) with a `machine <cms-host> login <user> password <pass>`
+entry, or run interactively for a `getpass` prompt. Resolution order is
+`PERC_CMS_PASS` → `PERC_CMS_PASS_CMD` → netrc → prompt. Examples:
+
+```ini
+# Linux / macOS (pass, mkd-secrets, op):
+PERC_CMS_URL=https://percussioncms.example.com:8443/Rhythmyx
+PERC_CMS_USER=admin1
+PERC_CMS_PASS_CMD=pass show percussion/cms
+```
+
+```ini
+# Windows (PowerShell SecretManagement or DPAPI Import-Clixml):
+PERC_CMS_PASS_CMD=pwsh -NoProfile -Command "Get-Secret -Name percussion-cms -AsPlainText"
+# Or built-in DPAPI:
+# PERC_CMS_PASS_CMD=powershell -NoProfile -Command "(Import-Clixml $env:USERPROFILE\.config\percussion-cms\cms.cred.xml).GetNetworkCredential().Password"
+```
+
 **Rules:**
-- Never print, echo, log, or commit `PERC_CMS_PASS` or `.env` profile contents.
+- Never print, echo, log, or commit `PERC_CMS_PASS` or `.env` profile contents. `perc_cms.py` never logs the password; `PERC_CMS_PASS_CMD` failures report only the exit status.
 - If credentials are not configured, ask the user to export `PERC_CMS_URL`/`PERC_CMS_USER`/`PERC_CMS_PASS` or create `~/.config/percussion-cms/<name>.env` with `chmod 600`.
 
 ## Safety Guardrails (Mandatory)
 
 1. **Inspect before editing:** Always `GET` the existing page or asset first (`page inspect` / `page get` / `asset get`) and check `workflow.checkedOut` and `workflow.checkedOutUser`. Do not overwrite an item checked out by another user without explicit confirmation.
 2. **Dry-run first:** Always run `page set-meta`, `page set-code`, `page set-widget`, `page put`, or `asset put` with `--dry-run` first and review the unified diff before writing.
-3. **Automatic backups:** Every non-dry-run `PUT` automatically saves a pre-write JSON backup to `/tmp/perc-cms-backups/` (override with `--backup-dir`).
+3. **Automatic backups:** Every non-dry-run `PUT` automatically saves a pre-write JSON backup to `perc-cms-backups/` under the OS temp directory (override with `--backup-dir`).
 4. **Confirm bulk or publishing actions:** Require explicit user confirmation before running bulk workflow transitions (`page approve-folder`, `page submit-folder`), `DELETE` operations, or `edition publish`.
 
 ## Common Workflows

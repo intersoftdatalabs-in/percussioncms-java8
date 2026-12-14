@@ -4,11 +4,15 @@
 import argparse
 import base64
 import difflib
+import getpass
 import json
 import mimetypes
+import netrc
 import os
 import ssl
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -17,7 +21,80 @@ import uuid
 from pathlib import Path
 
 
-DEFAULT_BACKUP_DIR = "/tmp/perc-cms-backups"
+DEFAULT_BACKUP_DIR = os.path.join(tempfile.gettempdir(), "perc-cms-backups")
+
+
+def password_from_command(command):
+    """Run a user-configured command and use its stdout as the password.
+
+    Used for secret-manager / DPAPI lookups so no plaintext password is stored.
+    The command runs via the platform shell because configured commands are
+    typically multi-word (e.g. ``pass show ...`` or ``pwsh ... Get-Secret``).
+    Only the exit status is reported on failure, never the output.
+    """
+    try:
+        proc = subprocess.run(
+            command, shell=True, capture_output=True, text=True, timeout=60
+        )
+    except OSError as exc:
+        raise SystemExit(f"PERC_CMS_PASS_CMD failed to start: {exc}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise SystemExit("PERC_CMS_PASS_CMD timed out after 60s.") from exc
+    if proc.returncode != 0:
+        raise SystemExit(f"PERC_CMS_PASS_CMD exited with status {proc.returncode}")
+    password = (proc.stdout or "").strip()
+    if not password:
+        raise SystemExit("PERC_CMS_PASS_CMD produced no output.")
+    return password
+
+
+def password_from_netrc(base_url):
+    """Look up the password in ~/.netrc (~/_netrc on Windows) by URL host."""
+    host = urllib.parse.urlsplit(base_url).hostname if base_url else None
+    if not host:
+        return None
+    candidates = [Path.home() / ".netrc"]
+    if os.name == "nt":
+        candidates.append(Path.home() / "_netrc")
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            authenticators = netrc.netrc(str(candidate)).authenticators(host)
+        except (netrc.NetrcParseError, OSError):
+            continue
+        if authenticators:
+            _login, _account, password = authenticators
+            if password:
+                return password
+    return None
+
+
+def resolve_password(cfg, base_url=None, username=None):
+    """Resolve the CMS password without requiring plaintext storage.
+
+    Order: PERC_CMS_PASS (profile/env) -> PERC_CMS_PASS_CMD (profile/env) ->
+    netrc by URL host -> interactive getpass prompt (tty only).
+    """
+    password = cfg.get("PERC_CMS_PASS") or os.environ.get("PERC_CMS_PASS")
+    if password:
+        return password
+    command = cfg.get("PERC_CMS_PASS_CMD") or os.environ.get("PERC_CMS_PASS_CMD")
+    if command:
+        return password_from_command(command)
+    if base_url is None:
+        base_url = cfg.get("PERC_CMS_URL") or os.environ.get("PERC_CMS_URL")
+    if username is None:
+        username = cfg.get("PERC_CMS_USER") or os.environ.get("PERC_CMS_USER")
+    netrc_password = password_from_netrc(base_url) if base_url else None
+    if netrc_password:
+        return netrc_password
+    if sys.stdin.isatty():
+        prompt = f"Password for {username or 'CMS user'}: "
+        entered = getpass.getpass(prompt)
+        if entered:
+            return entered
+    return None
 
 
 def load_profile(profile_name):
@@ -26,7 +103,7 @@ def load_profile(profile_name):
     if not profile_path.is_file():
         raise SystemExit(f"Profile not found: {profile_path}")
     values = {}
-    for raw_line in profile_path.read_text(encoding="utf-8").splitlines():
+    for raw_line in profile_path.read_text(encoding="utf-8-sig").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
@@ -34,7 +111,12 @@ def load_profile(profile_name):
             continue
         key, val = line.split("=", 1)
         key = key.strip()
-        val = val.strip().strip('"').strip("'")
+        # Strip one matching surrounding quote pair only: naive .strip('"')
+        # would corrupt values ending in a quoted argument, e.g.
+        # PERC_CMS_PASS_CMD=pwsh -NoProfile -Command "Get-Secret ...".
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
         values[key] = val
     return values
 
@@ -129,9 +211,16 @@ class PercClient:
                 raw = resp.read()
                 return json.loads(raw.decode("utf-8")) if raw else None
         except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
             if exc.code == 404:
                 return None
-            err_body = exc.read().decode("utf-8", errors="replace")
+            # The pages/assets REST endpoints surface a missing item as HTTP 500
+            # wrapping PageNotFoundException ("The page does not exist") instead of
+            # 404. Treat that as absent so --create / --dry-run flows work.
+            if exc.code == 500 and (
+                "PageNotFound" in err_body or "does not exist" in err_body
+            ):
+                return None
             raise SystemExit(f"HTTP {exc.code} {exc.reason} for GET {url}\n{err_body}") from exc
 
     def save_backup(self, kind, item_path, payload):
@@ -301,11 +390,11 @@ def cmd_page_set_code(client, args):
     code = updated.setdefault("code", {})
 
     if args.head_file:
-        code["head"] = Path(args.head_file).read_text(encoding="utf-8")
+        code["head"] = Path(args.head_file).read_text(encoding="utf-8-sig")
     if args.after_start_file:
-        code["afterStart"] = Path(args.after_start_file).read_text(encoding="utf-8")
+        code["afterStart"] = Path(args.after_start_file).read_text(encoding="utf-8-sig")
     if args.before_close_file:
-        code["beforeClose"] = Path(args.before_close_file).read_text(encoding="utf-8")
+        code["beforeClose"] = Path(args.before_close_file).read_text(encoding="utf-8-sig")
 
     changed = False
     for key in ("head", "afterStart", "beforeClose"):
@@ -357,7 +446,7 @@ def cmd_page_set_widget(client, args):
     widget = matches[0]
     asset = widget.setdefault("asset", {})
     fields = asset.setdefault("fields", [])
-    new_val = Path(args.value_file).read_text(encoding="utf-8")
+    new_val = Path(args.value_file).read_text(encoding="utf-8-sig")
 
     old_val = ""
     found_field = None
@@ -387,10 +476,16 @@ def cmd_page_set_widget(client, args):
 
 def cmd_page_put(client, args):
     path_enc = encode_rest_path(args.path)
-    raw_payload = json.loads(Path(args.json_file).read_text(encoding="utf-8"))
+    raw_payload = json.loads(Path(args.json_file).read_text(encoding="utf-8-sig"))
     payload, payload_wrapped = unwrap_root(raw_payload, "Page")
     if args.create:
         payload.pop("id", None)
+        # The REST endpoint rejects a PUT whose document name does not match the
+        # target URL (LocationMismatchException), so align the payload name with
+        # the new page path being created.
+        target_name = args.path.strip().rstrip("/").split("/")[-1]
+        if target_name:
+            payload["name"] = target_name
     raw_existing = client.try_get(f"pages/by-path/{path_enc}")
     existing_wrapped = False
     if raw_existing is not None:
@@ -449,7 +544,7 @@ def cmd_asset_get(client, args):
 
 def cmd_asset_put(client, args):
     path_enc = encode_rest_path(args.path)
-    raw_payload = json.loads(Path(args.json_file).read_text(encoding="utf-8"))
+    raw_payload = json.loads(Path(args.json_file).read_text(encoding="utf-8-sig"))
     payload, payload_wrapped = unwrap_root(raw_payload, "Asset")
     raw_existing = client.try_get(f"assets/by-path/{path_enc}")
     existing_wrapped = False
@@ -505,7 +600,7 @@ def build_parser():
     parser = argparse.ArgumentParser(description="Percussion CMS REST API helper")
     parser.add_argument("--profile", help="Profile name in ~/.config/percussion-cms/<name>.env")
     parser.add_argument("--url", help="Base CMS URL (e.g. https://host:8443/Rhythmyx)")
-    parser.add_argument("--user", help="CMS username (password read from PERC_CMS_PASS)")
+    parser.add_argument("--user", help="CMS username (password resolved via PERC_CMS_PASS, PERC_CMS_PASS_CMD, netrc, or prompt)")
     parser.add_argument("--insecure", action="store_true", help="Skip TLS verification (dev only)")
     parser.add_argument("--backup-dir", default=DEFAULT_BACKUP_DIR, help="Directory for pre-write JSON backups")
 
@@ -614,20 +709,30 @@ def main():
     parser = build_parser()
     args = parser.parse_args()
 
+    # Windows consoles default to a legacy code page (e.g. cp1252); page content
+    # or diffs may contain characters it cannot encode. Prefer UTF-8 output so
+    # the CLI never crashes mid-write on unprintable characters.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
     cfg = {}
     if args.profile:
         cfg = load_profile(args.profile)
 
     base_url = args.url or cfg.get("PERC_CMS_URL") or os.environ.get("PERC_CMS_URL")
     username = args.user or cfg.get("PERC_CMS_USER") or os.environ.get("PERC_CMS_USER")
-    password = cfg.get("PERC_CMS_PASS") or os.environ.get("PERC_CMS_PASS")
+    password = resolve_password(cfg, base_url=base_url, username=username)
     insecure = args.insecure or (cfg.get("PERC_CMS_INSECURE", "").lower() == "true")
 
     missing = [k for k, v in [("PERC_CMS_URL", base_url), ("PERC_CMS_USER", username), ("PERC_CMS_PASS", password)] if not v]
     if missing:
         raise SystemExit(
             f"Missing required credentials ({', '.join(missing)}). "
-            "Set environment variables or pass --profile <name>."
+            "Set environment variables, pass --profile <name>, configure "
+            "PERC_CMS_PASS_CMD or netrc, or run interactively for a password prompt."
         )
 
     client = PercClient(base_url, username, password, insecure=insecure, backup_dir=args.backup_dir)
