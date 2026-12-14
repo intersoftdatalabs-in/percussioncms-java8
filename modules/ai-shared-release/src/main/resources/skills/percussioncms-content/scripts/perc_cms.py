@@ -41,9 +41,7 @@ def password_from_command(command):
     except subprocess.TimeoutExpired as exc:
         raise SystemExit("PERC_CMS_PASS_CMD timed out after 60s.") from exc
     if proc.returncode != 0:
-        err = (proc.stderr or "").strip()
-        hint = f": {err[:200]}" if err else ""
-        raise SystemExit(f"PERC_CMS_PASS_CMD exited with status {proc.returncode}{hint}")
+        raise SystemExit(f"PERC_CMS_PASS_CMD exited with status {proc.returncode}")
     password = (proc.stdout or "").strip()
     if not password:
         raise SystemExit("PERC_CMS_PASS_CMD produced no output.")
@@ -72,7 +70,7 @@ def password_from_netrc(base_url):
     return None
 
 
-def resolve_password(cfg):
+def resolve_password(cfg, base_url=None, username=None):
     """Resolve the CMS password without requiring plaintext storage.
 
     Order: PERC_CMS_PASS (profile/env) -> PERC_CMS_PASS_CMD (profile/env) ->
@@ -84,8 +82,10 @@ def resolve_password(cfg):
     command = cfg.get("PERC_CMS_PASS_CMD") or os.environ.get("PERC_CMS_PASS_CMD")
     if command:
         return password_from_command(command)
-    base_url = cfg.get("PERC_CMS_URL") or os.environ.get("PERC_CMS_URL")
-    username = cfg.get("PERC_CMS_USER") or os.environ.get("PERC_CMS_USER")
+    if base_url is None:
+        base_url = cfg.get("PERC_CMS_URL") or os.environ.get("PERC_CMS_URL")
+    if username is None:
+        username = cfg.get("PERC_CMS_USER") or os.environ.get("PERC_CMS_USER")
     netrc_password = password_from_netrc(base_url) if base_url else None
     if netrc_password:
         return netrc_password
@@ -103,7 +103,7 @@ def load_profile(profile_name):
     if not profile_path.is_file():
         raise SystemExit(f"Profile not found: {profile_path}")
     values = {}
-    for raw_line in profile_path.read_text(encoding="utf-8").splitlines():
+    for raw_line in profile_path.read_text(encoding="utf-8-sig").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
@@ -111,7 +111,12 @@ def load_profile(profile_name):
             continue
         key, val = line.split("=", 1)
         key = key.strip()
-        val = val.strip().strip('"').strip("'")
+        # Strip one matching surrounding quote pair only: naive .strip('"')
+        # would corrupt values ending in a quoted argument, e.g.
+        # PERC_CMS_PASS_CMD=pwsh -NoProfile -Command "Get-Secret ...".
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
         values[key] = val
     return values
 
@@ -719,7 +724,7 @@ def main():
 
     base_url = args.url or cfg.get("PERC_CMS_URL") or os.environ.get("PERC_CMS_URL")
     username = args.user or cfg.get("PERC_CMS_USER") or os.environ.get("PERC_CMS_USER")
-    password = resolve_password(cfg)
+    password = resolve_password(cfg, base_url=base_url, username=username)
     insecure = args.insecure or (cfg.get("PERC_CMS_INSECURE", "").lower() == "true")
 
     missing = [k for k, v in [("PERC_CMS_URL", base_url), ("PERC_CMS_USER", username), ("PERC_CMS_PASS", password)] if not v]
