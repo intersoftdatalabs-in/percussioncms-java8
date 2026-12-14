@@ -79,6 +79,14 @@ public abstract class PSXmlFileDataRepository<T, ITEM> extends PSFileDataReposit
       String text =
           new BufferedReader(new InputStreamReader(data)).lines().collect(Collectors.joining("\n"));
 
+      // Issue #542: a 1-byte whitespace-only file (e.g. rxconfig/Resources/mwbaMayankWbA.xml)
+      // must be skipped without an ERROR "Premature end of file" on startup.
+      if (text == null || text.trim().isEmpty()) {
+        log.warn("Skipping blank XML file: {}", fileEntry.getFileName());
+        log.debug("Skipping blank XML file: {}", fileEntry.getFileName());
+        return null;
+      }
+
       object = PSSerializerUtils.unmarshal(text.trim(), type);
       if (object == null) {
         log.debug("Unable to process XML {}", data);
