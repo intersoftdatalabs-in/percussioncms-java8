@@ -133,6 +133,7 @@
         "CVE-2026-41044",
         "CVE-2026-42588",
         "CVE-2026-45505",
+        "CVE-2026-46605",
         "CVE-2026-49270",
         "CVE-2026-49434",
         "CVE-2026-50734",
@@ -168,9 +169,9 @@
       "coordinate_strategy": "relocated_lts",
       "fork_repo": "https://github.com/intersoftdatalabs-in/spring-framework",
       "branch": "intersoft/5.3.x",
-      "release_tag": "v5.3.39.1",
+      "release_tag": "v5.3.39.2",
       "intersoft_group_id": "com.intsof.lts.springframework",
-      "intersoft_version": "5.3.39.1",
+      "intersoft_version": "5.3.39.2",
       "upstream_base_version": "5.3.39",
       "upstream_gavs": [
         "org.springframework:spring-aop",
@@ -216,7 +217,8 @@
         "CVE-2026-41852",
         "CVE-2026-41853",
         "CVE-2026-41855",
-        "CVE-2026-47884"
+        "CVE-2026-47884",
+        "CVE-2026-59281"
       ]
     },
     {
