@@ -203,7 +203,7 @@
         <snappy.version>1.1.10.9</snappy.version>
         <solr.version>8.11.4</solr.version>
         <spotless.plugin.version>2.30.0</spotless.plugin.version>
-        <spring.version>5.3.39.1</spring.version>
+        <spring.version>5.3.39.2</spring.version>
         <sqlite.version>3.43.2.2</sqlite.version>
         <stax.version>1.0.1</stax.version>
         <swagger.ui.version>5.31.2</swagger.ui.version>
@@ -2269,7 +2269,7 @@
                                 <!-- You have to set the target manually -->
                                 <include>**/*.md</include>
                             </includes>
-                            <flexmark />
+                            <flexmark/>
                             <!-- has its own section below -->
                         </markdown>
                         <pom>
@@ -2292,7 +2292,7 @@
                                 <indentBlankLines>false</indentBlankLines>
                                 <predefinedSortOrder>recommended_2008_06</predefinedSortOrder>
                                 <!-- Sort dependency exclusions: https://github.com/Ekryd/sortpom/wiki/SortDependencies-->
-                                <sortDependencyExclusions />
+                                <sortDependencyExclusions/>
                                 <!-- Sort properties -->
                                 <sortProperties>true</sortProperties>
                                 <!-- Sort plugin executions -->
@@ -2409,10 +2409,10 @@
                                         <version>${maven.version}</version>
                                     </requireMavenVersion>
                                     <requireUpperBoundDeps>
-                                        <excludes />
+                                        <excludes/>
                                     </requireUpperBoundDeps>
-                                    <dependencyConvergence />
-                                    <banDuplicatePomDependencyVersions />
+                                    <dependencyConvergence/>
+                                    <banDuplicatePomDependencyVersions/>
                                 </rules>
                                 <fail>false</fail>
                             </configuration>
@@ -2763,7 +2763,7 @@
             <plugin>
                 <artifactId>maven-clean-plugin</artifactId>
                 <version>${maven.clean.plugin.version}</version>
-                <executions />
+                <executions/>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -3000,7 +3000,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-project-info-reports-plugin</artifactId>
                 <version>3.9.0</version>
-                <configuration />
+                <configuration/>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
