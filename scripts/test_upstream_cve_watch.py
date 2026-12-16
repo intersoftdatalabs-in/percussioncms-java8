@@ -34,6 +34,8 @@ class UpstreamCveWatchTests(unittest.TestCase):
 
         # Case 1: Solr returns 2 pages
         def solr_paged(method, url, data, headers, timeout):
+            if method == "GET" and "raw.githubusercontent.com" in url:
+                return watch.HttpResponse(404, b"")
             if method == "GET" and "search.maven.org" in url:
                 if "start=0" in url:
                     return _json_resp(
@@ -65,6 +67,8 @@ class UpstreamCveWatchTests(unittest.TestCase):
 
         # Case 2: Solr fails -> fallback to repo1 directory HTML
         def solr_fail_repo1_ok(method, url, data, headers, timeout):
+            if method == "GET" and "raw.githubusercontent.com" in url:
+                return watch.HttpResponse(404, b"")
             if method == "GET" and "search.maven.org" in url:
                 raise TimeoutError("solr timed out")
             if method == "GET" and url == "https://repo1.maven.org/maven2/org/example/":
@@ -98,6 +102,8 @@ class UpstreamCveWatchTests(unittest.TestCase):
         checked_heads = []
 
         def http_fn(method, url, data, headers, timeout):
+            if method == "GET" and "raw.githubusercontent.com" in url:
+                return watch.HttpResponse(404, b"")
             if method == "GET" and "search.maven.org" in url:
                 return _json_resp(
                     200,
@@ -176,6 +182,8 @@ class UpstreamCveWatchTests(unittest.TestCase):
         }
 
         def http_fn(method, url, data, headers, timeout):
+            if method == "GET" and "raw.githubusercontent.com" in url:
+                return watch.HttpResponse(404, b"")
             if method == "GET" and "search.maven.org" in url:
                 return _json_resp(
                     200,
@@ -245,6 +253,8 @@ class UpstreamCveWatchTests(unittest.TestCase):
         }
 
         def http_fn(method, url, data, headers, timeout):
+            if method == "GET" and "raw.githubusercontent.com" in url:
+                return watch.HttpResponse(404, b"")
             if method == "GET" and "search.maven.org" in url:
                 return _json_resp(200, {"response": {"numFound": 0, "docs": []}})
             if method == "GET" and "repo1.maven.org" in url:
@@ -390,6 +400,202 @@ class UpstreamCveWatchTests(unittest.TestCase):
             gh_runner=lambda args: json.dumps({"state": "CLOSED"}),
         )
         self.assertFalse(retired_again)
+
+    def test_intersoft_tracker_filtering_and_scope_labels(self) -> None:
+        fork = {
+            "id": "spring-framework-5.3",
+            "fork_repo": "https://github.com/intersoftdatalabs-in/spring-framework",
+            "branch": "intersoft/5.3.x",
+            "release_tag": "v5.3.39.1",
+            "intersoft_group_id": "com.intsof.lts.springframework",
+            "intersoft_version": "5.3.39.1",
+            "upstream_base_version": "5.3.39",
+            "upstream_groups": ["org.springframework"],
+            "upstream_gavs": ["org.springframework:spring-web"],
+            "patched_cves": [],
+        }
+
+        tracker_doc = {
+            "schema_version": 1,
+            "fork_id": "spring-framework-5.3",
+            "upstream_base_version": "5.3.39",
+            "entries": [
+                {
+                    "cve": "CVE-2026-0001",
+                    "osv_id": "GHSA-patched-1",
+                    "severity": "high",
+                    "status": "patched",
+                    "downstream_projects": [],
+                },
+                {
+                    "cve": "CVE-2026-0002",
+                    "osv_id": "GHSA-notreq-1",
+                    "severity": "critical",
+                    "status": "not_required",
+                    "downstream_projects": [
+                        {
+                            "project_id": "percussioncms-java8",
+                            "required": False,
+                            "rationale": "not used",
+                        }
+                    ],
+                },
+                {
+                    "cve": "CVE-2026-0003",
+                    "osv_id": "GHSA-pend-1",
+                    "severity": "medium",
+                    "status": "pending",
+                    "downstream_projects": [
+                        {
+                            "project_id": "percussioncms-java8",
+                            "required": True,
+                            "rationale": "actively used",
+                        }
+                    ],
+                },
+            ],
+        }
+        downstream_doc = {
+            "schema_version": 1,
+            "fork_id": "spring-framework-5.3",
+            "projects": [
+                {
+                    "id": "percussioncms-java8",
+                    "repo": "https://github.com/intersoftdatalabs-in/percussioncms-java8",
+                    "default_branch": "main",
+                    "active": True,
+                    "consumed_artifacts": ["spring-web"],
+                }
+            ],
+        }
+
+        def http_fn(method, url, data, headers, timeout):
+            if method == "GET" and url.endswith("/.intersoft/upstream-cve-tracker.json"):
+                return _json_resp(200, tracker_doc)
+            if method == "GET" and url.endswith("/.intersoft/supported-downstream-projects.json"):
+                return _json_resp(200, downstream_doc)
+            if method == "GET" and "search.maven.org" in url:
+                return _json_resp(
+                    200,
+                    {
+                        "response": {
+                            "numFound": 2,
+                            "docs": [{"a": "spring-web"}, {"a": "spring-webflux"}],
+                        }
+                    },
+                )
+            if method == "HEAD":
+                return watch.HttpResponse(200, b"")
+            if method == "POST" and url == watch.OSV_QUERYBATCH_URL:
+                return _json_resp(
+                    200,
+                    {
+                        "results": [
+                            {"vulns": [{"id": "GHSA-patched-1"}, {"id": "GHSA-pend-1"}]},
+                            {"vulns": [{"id": "GHSA-notreq-1"}, {"id": "GHSA-new-flux"}]},
+                        ]
+                    },
+                )
+            details_map = {
+                "GHSA-patched-1": {
+                    "id": "GHSA-patched-1",
+                    "aliases": ["CVE-2026-0001"],
+                    "database_specific": {"severity": "HIGH"},
+                    "summary": "Patched",
+                },
+                "GHSA-notreq-1": {
+                    "id": "GHSA-notreq-1",
+                    "aliases": ["CVE-2026-0002"],
+                    "database_specific": {"severity": "CRITICAL"},
+                    "summary": "Not required",
+                },
+                "GHSA-pend-1": {
+                    "id": "GHSA-pend-1",
+                    "aliases": ["CVE-2026-0003"],
+                    "database_specific": {"severity": "MODERATE"},
+                    "summary": "Pending in spring-web",
+                },
+                "GHSA-new-flux": {
+                    "id": "GHSA-new-flux",
+                    "aliases": ["CVE-2026-0004"],
+                    "database_specific": {"severity": "CRITICAL"},
+                    "summary": "New in spring-webflux",
+                },
+            }
+            for k, v in details_map.items():
+                if method == "GET" and url.endswith(f"/{k}"):
+                    return _json_resp(200, v)
+            raise AssertionError(f"Unexpected request: {method} {url}")
+
+        cov = watch.analyze_fork(fork, http_request=http_fn)
+        self.assertEqual(cov.status, "ok")
+        self.assertEqual(cov.unpatched_count, 2)
+        by_cve = {f.primary_id: f for f in cov.findings}
+        self.assertEqual(set(by_cve.keys()), {"CVE-2026-0003", "CVE-2026-0004"})
+        self.assertEqual(by_cve["CVE-2026-0003"].severity, "medium")
+        self.assertTrue(by_cve["CVE-2026-0003"].affects_project)
+        self.assertIn("affects:percussioncms", by_cve["CVE-2026-0003"].labels)
+        self.assertIn("severity:medium", by_cve["CVE-2026-0003"].labels)
+
+        self.assertEqual(by_cve["CVE-2026-0004"].severity, "critical")
+        self.assertFalse(by_cve["CVE-2026-0004"].affects_project)
+        self.assertIn("scope:fork-only", by_cve["CVE-2026-0004"].labels)
+        self.assertIn("severity:critical", by_cve["CVE-2026-0004"].labels)
+
+    def test_extract_severity_normalization(self) -> None:
+        self.assertEqual(watch._extract_severity({"database_specific": {"severity": "CRITICAL"}}), "critical")
+        self.assertEqual(watch._extract_severity({"database_specific": {"severity": "HIGH"}}), "high")
+        self.assertEqual(watch._extract_severity({"database_specific": {"severity": "MODERATE"}}), "medium")
+        self.assertEqual(watch._extract_severity({"database_specific": {"severity": "MEDIUM"}}), "medium")
+        self.assertEqual(watch._extract_severity({"database_specific": {"severity": "LOW"}}), "low")
+        self.assertEqual(watch._extract_severity({}), "unknown")
+
+    def test_file_per_advisory_issues_applies_severity_and_scope_labels(self) -> None:
+        fork = {
+            "id": "spring-framework-5.3",
+            "fork_repo": "https://github.com/intersoftdatalabs-in/spring-framework",
+            "branch": "intersoft/5.3.x",
+            "release_tag": "v5.3.39.1",
+            "intersoft_group_id": "com.intsof.lts.springframework",
+            "intersoft_version": "5.3.39.1",
+            "upstream_base_version": "5.3.39",
+        }
+        finding = watch.AdvisoryFinding(
+            fork=fork,
+            vuln_id="GHSA-1",
+            primary_id="CVE-2026-9001",
+            aliases=["CVE-2026-9001", "GHSA-1"],
+            gavs=["org.springframework:spring-web"],
+            summary="Test issue",
+            severity="high",
+            affects_project=True,
+        )
+        create_calls = []
+
+        def fake_gh(args):
+            if args[:2] == ["label", "create"]:
+                return ""
+            if args[:2] == ["issue", "list"]:
+                return "[]"
+            if args[:2] == ["issue", "create"]:
+                create_calls.append(args)
+                return "https://github.com/intersoftdatalabs-in/percussioncms-java8/issues/701\n"
+            raise AssertionError(f"Unexpected gh call: {args}")
+
+        created, skipped, capped = watch.file_per_advisory_issues(
+            repo="intersoftdatalabs-in/percussioncms-java8",
+            findings=[finding],
+            max_new=10,
+            gh_runner=fake_gh,
+        )
+        self.assertEqual(len(created), 1)
+        self.assertEqual(skipped, 0)
+        self.assertEqual(capped, 0)
+        label_arg = create_calls[0][create_calls[0].index("--label") + 1]
+        self.assertEqual(
+            label_arg,
+            "security,dependencies,cve-watch,severity:high,affects:percussioncms",
+        )
 
 
 if __name__ == "__main__":
