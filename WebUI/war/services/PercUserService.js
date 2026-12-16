@@ -544,6 +544,9 @@
      *           would be the error message.
      */
     function getAccessLevel(type, itemId, callback, parentFolderPath){
+        if (Array.isArray(parentFolderPath)) {
+            parentFolderPath = parentFolderPath.length > 0 ? parentFolderPath[0] : null;
+        }
         var reqObj;
         if (type != null)
         {
