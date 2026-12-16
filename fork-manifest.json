@@ -1,6 +1,7 @@
 {
-  "schema_version": 1,
-  "description": "Maps Intersoft Java 8 LTS forked/patched dependencies back to upstream Maven coordinates for automated weekly OSV upstream CVE monitoring.",
+  "schema_version": 2,
+  "description": "Maps Intersoft Java 8 LTS forked/patched dependencies back to upstream Maven coordinates and Maven Central groups for automated weekly OSV upstream CVE monitoring.",
+  "notes": "Only third-party Java 8 LTS security backport forks are tracked here. intersoftdatalabs-in/percussioncms-tools is a fork of percussion/percussioncms-tools (not a security backport) and is intentionally excluded.",
   "forks": [
     {
       "id": "jetty-9.4",
@@ -11,6 +12,9 @@
       "intersoft_group_id": "com.intsof.lts.jetty",
       "intersoft_version": "9.4.65.2",
       "upstream_base_version": "9.4.58.v20250814",
+      "upstream_groups": [
+        "org.eclipse.jetty"
+      ],
       "upstream_gavs": [
         "org.eclipse.jetty:jetty-http",
         "org.eclipse.jetty:jetty-server",
@@ -42,6 +46,9 @@
       "intersoft_group_id": "com.intsof.lts.tika",
       "intersoft_version": "2.9.4.1",
       "upstream_base_version": "2.9.4",
+      "upstream_groups": [
+        "org.apache.tika"
+      ],
       "upstream_gavs": [
         "org.apache.tika:tika-core",
         "org.apache.tika:tika-parser-pdf-module",
@@ -62,6 +69,9 @@
       "intersoft_group_id": "com.intsof.lts.cxf",
       "intersoft_version": "3.5.11.1",
       "upstream_base_version": "3.5.11",
+      "upstream_groups": [
+        "org.apache.cxf"
+      ],
       "upstream_gavs": [
         "org.apache.cxf:cxf-core",
         "org.apache.cxf:cxf-rt-frontend-jaxrs",
@@ -95,6 +105,9 @@
       "intersoft_group_id": "org.apache.derby",
       "intersoft_version": "10.14.2.1",
       "upstream_base_version": "10.14.2.0",
+      "upstream_groups": [
+        "org.apache.derby"
+      ],
       "upstream_gavs": [
         "org.apache.derby:derby",
         "org.apache.derby:derbyclient",
@@ -114,6 +127,9 @@
       "intersoft_group_id": "com.intsof.lts.activemq",
       "intersoft_version": "5.16.8.1",
       "upstream_base_version": "5.16.8",
+      "upstream_groups": [
+        "org.apache.activemq"
+      ],
       "upstream_gavs": [
         "org.apache.activemq:activemq-broker",
         "org.apache.activemq:activemq-client",
@@ -149,6 +165,9 @@
       "intersoft_group_id": "com.intsof.lts.springframework.security",
       "intersoft_version": "5.8.16.1",
       "upstream_base_version": "5.8.16",
+      "upstream_groups": [
+        "org.springframework.security"
+      ],
       "upstream_gavs": [
         "org.springframework.security:spring-security-config",
         "org.springframework.security:spring-security-core",
@@ -172,6 +191,13 @@
       "intersoft_group_id": "com.intsof.lts.springframework",
       "intersoft_version": "5.3.39.1",
       "upstream_base_version": "5.3.39",
+      "upstream_groups": [
+        "org.springframework"
+      ],
+      "include_artifact_prefixes": [
+        "spring-"
+      ],
+      "exclude_artifacts": [],
       "upstream_gavs": [
         "org.springframework:spring-aop",
         "org.springframework:spring-aspects",
@@ -228,6 +254,9 @@
       "intersoft_group_id": "com.intsof.lts.commons",
       "intersoft_version": "2.6.1",
       "upstream_base_version": "2.6",
+      "upstream_groups": [
+        "commons-lang"
+      ],
       "upstream_gavs": [
         "commons-lang:commons-lang"
       ],
