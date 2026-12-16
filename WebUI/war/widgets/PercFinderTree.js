@@ -210,18 +210,16 @@
                 lazyLoad: function(event, data){
                     var node = data.node;
                     var dtdata = node.data;
+                    if(dtdata.nodeType === "SHOW_MORE" || !dtdata.pathItem){
+                        data.result = [];
+                        return;
+                    }
                     var url;
                     if(self.settings.showFoldersOnly){
                         url = $.perc_paths.PATH_FOLDER + dtdata.pathItem.path;
                     }
                     else{
-                        url = $.perc_paths.PATH_PAGINATED_FOLDER + dtdata.pathItem.path + "?startIndex=1&maxResults=" + $.PercFinderTreeConstants.MAX_RESULTS;
-                        if(self.settings.acceptableTypes){
-                            url += "&type=" + self.settings.acceptableTypes;
-                        }
-                        if(self.settings.acceptableCategories){
-                            url += "&category=" + self.settings.acceptableCategories;
-                        }
+                        url = self._buildPaginatedUrl(dtdata.pathItem.path, 1);
                     }
                     var deferred = $.Deferred();
                     data.result = deferred.promise();
@@ -242,12 +240,14 @@
                 },
                 click: function(event, data){
                     var dtnode = data.node;
-                    if(dtnode.data.nodeType === "SHOW_MORE" && !dtnode.data.isShowing){
-                        dtnode.data.isShowing = true;
-                        dtnode.data.icon = "../images/images/loading.gif";
-                        dtnode.render();
-                        self._loadMoreChildren(dtnode);
-                        return;
+                    if(dtnode.data.nodeType === "SHOW_MORE"){
+                        if(!dtnode.data.isShowing){
+                            dtnode.data.isShowing = true;
+                            dtnode.icon = "../images/images/loading.gif";
+                            dtnode.render();
+                            self._loadMoreChildren(dtnode);
+                        }
+                        return false;
                     }
                     self._onClick(dtnode);
                     self.getFolderID(dtnode);
@@ -273,13 +273,7 @@
                 url = $.perc_paths.PATH_FOLDER + dtdata.pathItem.path;
             }
             else{
-                url = $.perc_paths.PATH_PAGINATED_FOLDER + dtdata.pathItem.path + "?startIndex=1&maxResults=" + $.PercFinderTreeConstants.MAX_RESULTS;
-                if(self.settings.acceptableTypes){
-                    url += "&type=" + self.settings.acceptableTypes;
-                }
-                if(self.settings.acceptableCategories){
-                    url += "&category=" + self.settings.acceptableCategories;
-                }
+                url = self._buildPaginatedUrl(dtdata.pathItem.path, 1);
             }
             $.PercServiceUtils.makeJsonRequest(
                 url,
@@ -327,6 +321,10 @@
                     result.push(dtobj);
                 }
             });
+            var pagedList = self._getPagedList(data);
+            if(self._hasMoreResults(pagedList)){
+                result.push(self._makeMoreResultsDtNode(parseInt(pagedList.startIndex, 10) + $.PercFinderTreeConstants.MAX_RESULTS, dtnode));
+            }
             return result;
         },
 
@@ -354,7 +352,7 @@
                     exclude = exclude || (self.settings.filter === $.PercFinderTreeConstants.SECTIONS_ONLY && this.category !== "SECTION_FOLDER");
                 }
                 if(!exclude){
-                    dtobj = self._makeDtNode(this);
+                    var dtobj = self._makeDtNode(this);
                     var chNode = dtnode.addChildren(dtobj);
                     if(!self.intialPathExpanded){
                         var currentPath = self._normalizedPath(this.path);
@@ -375,9 +373,9 @@
             });
             
             var pagedList = self._getPagedList(data);
-            if(!self.settings.showFoldersOnly && pagedList && pagedList.startIndex + $.PercFinderTreeConstants.MAX_RESULTS - 1 < pagedList.childrenCount){
-                var dtobj = self._makeMoreResultsDtNode(pagedList.startIndex + $.PercFinderTreeConstants.MAX_RESULTS, dtnode);
-                dtnode.addChildren(dtobj);
+            if(self._hasMoreResults(pagedList)){
+                var moreDtobj = self._makeMoreResultsDtNode(parseInt(pagedList.startIndex, 10) + $.PercFinderTreeConstants.MAX_RESULTS, dtnode);
+                dtnode.addChildren(moreDtobj);
             }
             self._adjustScrollWidths();
             dtnode.setStatus("ok");
@@ -416,9 +414,32 @@
             }
             return Array.isArray(paged.childrenInPage) ? paged.childrenInPage : [paged.childrenInPage];
         },
+        _buildPaginatedUrl: function(path, startIndex){
+            var url = $.perc_paths.PATH_PAGINATED_FOLDER + path + "?startIndex=" + startIndex + "&maxResults=" + $.PercFinderTreeConstants.MAX_RESULTS;
+            if(this.settings.acceptableTypes){
+                url += "&type=" + this.settings.acceptableTypes;
+            }
+            if(this.settings.acceptableCategories){
+                url += "&category=" + this.settings.acceptableCategories;
+            }
+            return url;
+        },
+
+        _hasMoreResults: function(pagedList){
+            if(this.settings.showFoldersOnly || !pagedList){
+                return false;
+            }
+            var startIndex = parseInt(pagedList.startIndex, 10);
+            var childrenCount = parseInt(pagedList.childrenCount, 10);
+            if(isNaN(startIndex) || isNaN(childrenCount)){
+                return false;
+            }
+            return startIndex + $.PercFinderTreeConstants.MAX_RESULTS - 1 < childrenCount;
+        },
+
         _loadMoreChildren:function(dtnode){
-            var self = this, url, dtdata = dtnode.data;
-            url = $.perc_paths.PATH_PAGINATED_FOLDER + dtdata.parentNode.data.pathItem.path + "?startIndex=" + dtdata.startIndex + "&maxResults=" + $.PercFinderTreeConstants.MAX_RESULTS;
+            var self = this, dtdata = dtnode.data;
+            var url = self._buildPaginatedUrl(dtdata.parentNode.data.pathItem.path, dtdata.startIndex);
             $.PercServiceUtils.makeJsonRequest(
                 url, 
                 $.PercServiceUtils.TYPE_GET,
@@ -428,6 +449,7 @@
                     {
                         var defaultMsg = $.PercServiceUtils.extractDefaultErrorMessage(result.request);
                         $.perc_utils.alert_dialog({title: I18N.message("perc.ui.publish.title@Error"), content: defaultMsg});
+                        dtnode.data.isShowing = false;
                         dtnode.setStatus("error");
                     }
                     else
@@ -537,7 +559,7 @@
          */
         _makeMoreResultsDtNode: function(startIndex, parentNode){
             var label = I18N.message("perc.ui.finder.tree@Show More");
-            return {title: label, lazy: true, tooltip: label, extraClasses: "perc-hide-node-expander", startIndex: startIndex, nodeType: "SHOW_MORE", isShowing: false, parentNode: parentNode};
+            return {title: label, lazy: false, folder: false, tooltip: label, extraClasses: "perc-hide-node-expander", startIndex: startIndex, nodeType: "SHOW_MORE", isShowing: false, parentNode: parentNode};
         },
         
         /**
