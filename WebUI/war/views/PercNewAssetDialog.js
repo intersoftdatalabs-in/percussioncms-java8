@@ -393,7 +393,9 @@
                     var currentItem = finder.getCurrentItem();
                     var folderPath = "";
                     if (currentItem != null){
-                        folderPath = currentItem.folderPaths;
+                        folderPath = Array.isArray(currentItem.folderPaths)
+                            ? (currentItem.folderPaths[0] || "")
+                            : currentItem.folderPaths;
                         //if the current item is a Folder select the current path.
                         if (currentItem.type === "Folder"){
                             folderPath = currentItem.folderPath;
