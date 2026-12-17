@@ -31,7 +31,7 @@
 
         if( $percPageID != null && $percPageID != "" ){
             for($j : $jsonArray){
-               if (!$j.path("protocol").isMissingNode()) {
+               if (! $j.path("protocol").isMissingNode()) {
                     $protocol = $j.path("protocol").asText();
                 } else {
                     $protocol = "";
