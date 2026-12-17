@@ -250,7 +250,7 @@
           $json = $rx.pageutils.createJsonObject($data);
           $sliderJsonData = $json.toString();
           ##$isPresent=false;
-	      if(!$json.path('config').isMissingNode()){
+	      if (! $json.path('config').isMissingNode()) {
             ##$isPresent=true;
             $sliderJsonData = $json.toString().replace('config','percJSONConfig');
 	      }
