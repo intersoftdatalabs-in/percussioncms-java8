@@ -92,10 +92,17 @@ public class PSSerializerUtils
      * @return never <code>null</code>.
      */
     @SuppressWarnings("unchecked")
-   public static <T> T unmarshal(String dataField, Class<T> type)
-    {
-        T object;
-        try {
+    public static <T> T unmarshal(String dataField, Class<T> type) {
+      // Issue #542: empty/whitespace-only files (e.g. a 1-byte rxconfig/Resources xml left
+      // behind by Widget Builder) must not produce an ERROR "Premature end of file" on startup.
+      // Skip quietly with a WARN so file repositories can ignore the stray file.
+      if (dataField == null || dataField.trim().isEmpty()) {
+        log.warn("Skipping XML unmarshal of blank content for type: {}", type);
+        log.debug("Skipping XML unmarshal of blank content for type: {}", type);
+        return null;
+      }
+      T object;
+      try {
             Reader reader = new InputStreamReader(
                     new ByteArrayInputStream(dataField.getBytes(StandardCharsets.UTF_8)));
          // PSJaxbContext.createUnmarshaller wires a JAXB Unmarshaller with FEATURE_SECURE_PROCESSING

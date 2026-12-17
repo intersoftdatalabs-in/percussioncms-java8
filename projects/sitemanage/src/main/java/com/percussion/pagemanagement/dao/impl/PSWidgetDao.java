@@ -59,6 +59,11 @@ public class PSWidgetDao
     for (PSFileDataRepository.PSFileEntry fe : files) {
       try {
         PSWidgetDefinition wd = fileToObject(fe);
+        if (wd == null) {
+          // Issue #542: blank/whitespace-only xml files are skipped in fileToObject, do not NPE.
+          log.warn("Skipping blank widget definition file: {}", fe.getFileName());
+          continue;
+        }
         wd.setId(fe.getId());
         data.add(wd);
       } catch (Exception e) {
