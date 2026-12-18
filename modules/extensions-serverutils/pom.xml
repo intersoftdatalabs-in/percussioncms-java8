@@ -69,7 +69,7 @@
                 <directory>src/main/resources/</directory>
             </resource>
         </resources>
-        <plugins />
+        <plugins/>
         <sourceDirectory>src/main/java</sourceDirectory>
         <testSourceDirectory>src/test/java</testSourceDirectory>
     </build>
