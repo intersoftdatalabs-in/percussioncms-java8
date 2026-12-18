@@ -396,7 +396,7 @@ public class PSExitAuthenticateUser implements IPSRequestPreProcessor {
 
     boolean isAdmin = false;
     boolean isInternalUser = false;
-    IPSWorkflowAppsContext wac;
+    IPSWorkflowAppsContext wac = null;
     String sAdminName;
 
     if (userName.equals(IPSConstants.INTERNAL_USER_NAME)) {
@@ -453,6 +453,17 @@ public class PSExitAuthenticateUser implements IPSRequestPreProcessor {
               lang, IPSExtensionErrors.ILLEGAL_IFNOT_CHECKEDOUT, null);
         }
       }
+    }
+
+    if (isLocalContentAuthorized(wac, roleNameList)) {
+      localParams.m_assignmentType = PSWorkFlowUtils.ASSIGNMENT_TYPE_ASSIGNEE;
+      actorRoleNames = parseRoleNames(roleNameList);
+      wfRoleInfo.setUserActingRoleNames(actorRoleNames);
+      localParams.m_request.setPrivateObject(
+          PSWorkflowRoleInfo.WORKFLOW_ROLE_INFO_PRIVATE_OBJECT, wfRoleInfo);
+      PSWorkFlowUtils.printWorkflowMessage(
+          localParams.m_request, "  LocalContent workflow, done. \n  Exiting authenticateUser");
+      return;
     }
 
     PSStateRolesContext src;
@@ -544,6 +555,15 @@ public class PSExitAuthenticateUser implements IPSRequestPreProcessor {
     IPSCmsObjectMgr cms = PSCmsObjectMgrLocator.getObjectManager();
     IPSWorkflowAppsContext wcxt = cms.loadWorkflowAppContext(localParams.m_workflowAppID);
 
+    if (isLocalContentAuthorized(wcxt, localParams.m_roleNameList)) {
+      log.debug(
+          "Allowing user {} to create item in {} workflow",
+          localParams.m_userName,
+          PSWorkFlowUtils.LOCAL_WORKFLOW_NAME);
+      PSWorkFlowUtils.printWorkflowMessage(localParams.m_request, "    Exiting canUserCreate");
+      return true;
+    }
+
     // build list of roles that can access the doc in the initial state
     List<String> stateRoleList = new ArrayList<>();
     PSStateRolesContext src;
@@ -576,5 +596,32 @@ public class PSExitAuthenticateUser implements IPSRequestPreProcessor {
     canCreate = PSWorkFlowUtils.compareRoleList(stateRoleList, localParams.m_roleNameList);
     PSWorkFlowUtils.printWorkflowMessage(localParams.m_request, "    Exiting canUserCreate");
     return canCreate;
+  }
+
+  /**
+   * Returns {@code true} when the workflow is {@value PSWorkFlowUtils#LOCAL_WORKFLOW_NAME} and the
+   * user holds at least one role.
+   */
+  static boolean isLocalContentAuthorized(IPSWorkflowAppsContext wcxt, String roleNameList)
+      throws SQLException {
+    return wcxt != null
+        && PSWorkFlowUtils.isLocalContentWorkflow(wcxt.getWorkFlowAppName())
+        && StringUtils.isNotBlank(roleNameList);
+  }
+
+  /** Splits a comma-delimited role string into trimmed, non-empty role names. */
+  static List<String> parseRoleNames(String roleNameList) {
+    List<String> roles = new ArrayList<>();
+    if (StringUtils.isBlank(roleNameList)) {
+      return roles;
+    }
+    StringTokenizer tokenizer = new StringTokenizer(roleNameList, PSWorkFlowUtils.ROLE_DELIMITER);
+    while (tokenizer.hasMoreTokens()) {
+      String token = tokenizer.nextToken().trim();
+      if (!token.isEmpty()) {
+        roles.add(token);
+      }
+    }
+    return roles;
   }
 }

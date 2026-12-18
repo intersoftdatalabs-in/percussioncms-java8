@@ -105,6 +105,9 @@ public class PSWorkFlowUtils {
   /** Default key for the default workflow property. */
   private static String DEFAULT_WORKFLOW_KEY = "DEFAULT_WORKFLOW";
 
+  /** Reserved system workflow name used for local widget content. */
+  public static final String LOCAL_WORKFLOW_NAME = "LocalContent";
+
   /**
    * Installer Options Table works as followed : Yes No Ignore No Action === == ======== ===========
    * CREATE 1 2 3 0 ALTER 1 2 3 0 DELETE 1 2 3 0
@@ -588,6 +591,18 @@ public class PSWorkFlowUtils {
       }
     }
     return bFound;
+  }
+
+  /**
+   * Determines whether the given workflow name refers to the system {@value #LOCAL_WORKFLOW_NAME}
+   * workflow.
+   *
+   * @param workflowName the workflow name to check, may be {@code null} or blank.
+   * @return {@code true} if {@code workflowName} matches {@value #LOCAL_WORKFLOW_NAME} ignoring
+   *     case and surrounding whitespace.
+   */
+  public static boolean isLocalContentWorkflow(String workflowName) {
+    return workflowName != null && LOCAL_WORKFLOW_NAME.equalsIgnoreCase(workflowName.trim());
   }
 
   /**
