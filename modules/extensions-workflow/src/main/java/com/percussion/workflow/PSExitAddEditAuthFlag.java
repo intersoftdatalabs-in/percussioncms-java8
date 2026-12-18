@@ -33,6 +33,7 @@ import java.io.File;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.w3c.dom.Document;
@@ -240,6 +241,14 @@ public class PSExitAddEditAuthFlag implements IPSResultDocumentProcessor {
     if (isAdmin) {
       PSWorkFlowUtils.printWorkflowMessage(
           localParams.m_request, "  User is Admin, done. \n  Exiting canUserEditContent");
+      return true;
+    }
+
+    if (wac != null
+        && PSWorkFlowUtils.isLocalContentWorkflow(wac.getWorkFlowAppName())
+        && StringUtils.isNotBlank(roleNameList)) {
+      PSWorkFlowUtils.printWorkflowMessage(
+          localParams.m_request, "  LocalContent workflow, done. \n  Exiting canUserEditContent");
       return true;
     }
 
