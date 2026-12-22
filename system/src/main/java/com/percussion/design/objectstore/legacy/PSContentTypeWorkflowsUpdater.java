@@ -35,6 +35,8 @@ import com.percussion.services.security.PSAclServiceLocator;
 import com.percussion.services.security.PSRoleMgrLocator;
 import com.percussion.services.security.data.PSCommunity;
 import com.percussion.services.security.data.PSSecurityUtils;
+import com.percussion.services.workflow.IPSWorkflowService;
+import com.percussion.services.workflow.PSWorkflowServiceLocator;
 import com.percussion.utils.guid.IPSGuid;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -212,32 +214,58 @@ public class PSContentTypeWorkflowsUpdater implements IPSComponentUpdater {
   }
 
   /**
-   * If the default workflow id is not in the workflow info, then reset it to the first one. If the
-   * workflow info is null or empty does nothing.
+   * Gets the configured default workflow id, or {@code null} if the workflow service or default
+   * workflow is unavailable (for example during early startup or unit tests).
+   *
+   * @return the configured default workflow id, or {@code null} if unavailable.
+   */
+  Integer getConfiguredDefaultWorkflowId() {
+    try {
+      IPSWorkflowService workflowService = PSWorkflowServiceLocator.getWorkflowService();
+      if (workflowService == null) {
+        return null;
+      }
+      IPSGuid defaultWfGuid = workflowService.getDefaultWorkflowId();
+      return defaultWfGuid != null ? defaultWfGuid.getUUID() : null;
+    } catch (RuntimeException e) {
+      LogManager.getLogger(this.getClass())
+          .debug("Unable to resolve configured default workflow id: {}", e.getMessage());
+      return null;
+    }
+  }
+
+  /**
+   * If the default workflow id is not in the workflow info, then reset it to the configured default
+   * workflow if visible, otherwise to the first one. If the workflow info is null or empty does
+   * nothing.
    *
    * @param editor The content editor assumed not <code>null</code>.
    */
-  private void resetDefaultWorkflow(PSContentEditor editor) {
+  void resetDefaultWorkflow(PSContentEditor editor) {
     PSWorkflowInfo wfInfo = editor.getWorkflowInfo();
     if (wfInfo == null) return;
     List<Integer> wfInts = wfInfo.getWorkflowIds();
     if (wfInts.isEmpty()) {
       return;
-    } else if (!wfInts.contains(new Integer(editor.getWorkflowId()))) {
-      int smallestWfId = wfInts.get(0);
+    } else if (!wfInts.contains(editor.getWorkflowId())) {
+      Integer configuredDefaultWfId = getConfiguredDefaultWorkflowId();
+      int selectedWfId =
+          (configuredDefaultWfId != null && wfInts.contains(configuredDefaultWfId))
+              ? configuredDefaultWfId
+              : wfInts.get(0);
       Logger log = LogManager.getLogger(this.getClass());
       log.warn(
           "Reset the default workflow id to \""
-              + smallestWfId
+              + selectedWfId
               + "\" (name="
-              + smallestWfId
+              + selectedWfId
               + ") for Content Type (id="
               + editor.getContentType()
               + "). This is because the original default workflow (id="
               + editor.getWorkflowId()
               + ") is not visible by this Content Type. Loading and Saving "
               + "the Content Type (from Workbench) can prevent this message reappearing.");
-      editor.setWorkflowId(smallestWfId);
+      editor.setWorkflowId(selectedWfId);
     }
   }
 

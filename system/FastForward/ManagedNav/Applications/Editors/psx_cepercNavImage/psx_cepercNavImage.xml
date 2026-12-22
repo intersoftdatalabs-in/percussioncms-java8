@@ -125,7 +125,7 @@
 			</MimeProperties>
 		</PSXRequestor>
 	</PSXDataSet>
-	<PSXContentEditor contentType="313" enableRelatedContent="no" iconSource="1" iconValue="rffNavImage.gif" objectType="1" workflowId="4">
+	<PSXContentEditor contentType="313" enableRelatedContent="no" iconSource="1" iconValue="rffNavImage.gif" objectType="1" workflowId="6">
 		<PSXDataSet id="1180">
 			<name>template</name>
 			<description>default template</description>
@@ -1256,7 +1256,7 @@
 		<PSXValidationRules maxErrorsToStop="10"/>
 		<PSXInputTranslations/>
 		<PSXOutputTranslations/>
-		<PSXWorkflowInfo type="inclusionary" values="4,5"/>
+		<PSXWorkflowInfo type="inclusionary" values="4,5,6,7"/>
 	</PSXContentEditor>
 	<PSXLogger id="0" logAppStartStop="no" logAppStatistics="no" logBasicUserActivity="no" logDetailedUserActivity="no" logErrors="no" logExecutionPlan="no" logFullUserActivity="no" logMultipleHandlers="no" logServerStartStop="no"/>
 	<PSXTraceInfo id="0" traceAppHandlerProc="no" traceAppSecurity="no" traceBasicRequestInfo="no" traceConditionalEval="no" traceDbPool="no" traceEnabled="no" traceExitExec="no" traceExitProc="no" traceFileInfo="no" traceInitHttpVar="no" traceMapper="no" traceOutputColumnWidth="80" traceOutputConv="no" tracePostExitCgi="no" tracePostExitXml="no" tracePostPreProcHttpVar="no" traceResourceHandler="no" traceResultSet="no" traceSessionInfo="no" traceTimestampOnlyEnabled="no"/>
