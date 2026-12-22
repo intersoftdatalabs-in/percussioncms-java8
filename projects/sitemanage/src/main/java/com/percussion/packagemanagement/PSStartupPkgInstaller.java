@@ -39,7 +39,11 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -277,10 +281,25 @@ public class PSStartupPkgInstaller implements IPSNotificationListener, IPSMainte
         String pkgName = entry.getPackageName();
 
         try {
-          appendLogEntry("Installing package: " + pkgName + "...", null, false);
           File pkgFile = getPackageFile(pkgName);
+          // Issue #515: on upgrade every system package is marked PENDING and
+          // reinstalled, even when the shipped .ppkg archive is byte-identical to the
+          // one already installed successfully. Skip the reinstall in that case
+          // (never for REVERT entries, which force-install an older package).
+          if (entry.getStatus() == PackageFileStatus.PENDING && isAlreadyInstalled(pkgFile)) {
+            entry.setStatus(PackageFileStatus.INSTALLED);
+            appendLogEntry(
+                "Package: "
+                    + pkgName
+                    + " already installed (archive unchanged), skipping reinstall...",
+                null,
+                false);
+            continue;
+          }
+          appendLogEntry("Installing package: " + pkgName + "...", null, false);
           // if the package is being reverted, we are forcing install of older package
           packageInstaller.installPackage(pkgFile, entry.getStatus() != PackageFileStatus.REVERT);
+          recordInstalled(pkgFile);
           entry.setStatus(PackageFileStatus.INSTALLED);
           appendLogEntry(pkgName + " installed successfully", null, false);
         } catch (Exception e) {
@@ -441,6 +460,74 @@ public class PSStartupPkgInstaller implements IPSNotificationListener, IPSMainte
     }
 
     return file;
+  }
+
+  /** Suffix of the sidecar file recording the SHA-256 of a successfully installed archive. */
+  static final String INSTALLED_HASH_SUFFIX = ".installed.sha256";
+
+  /** Returns the sidecar hash file for the given package archive file. */
+  static File getInstalledHashFile(File pkgFile) {
+    return new File(pkgFile.getParentFile(), pkgFile.getName() + INSTALLED_HASH_SUFFIX);
+  }
+
+  /** Computes the lowercase hex SHA-256 of the given file. */
+  static String computeSha256(File file) throws IOException {
+    MessageDigest digest;
+    try {
+      digest = MessageDigest.getInstance("SHA-256");
+    } catch (NoSuchAlgorithmException e) {
+      throw new IOException("SHA-256 digest not available", e);
+    }
+    try (InputStream in = new FileInputStream(file)) {
+      byte[] buffer = new byte[8192];
+      int read;
+      while ((read = in.read(buffer)) != -1) {
+        digest.update(buffer, 0, read);
+      }
+    }
+    StringBuilder hex = new StringBuilder();
+    for (byte b : digest.digest()) {
+      hex.append(String.format("%02x", b));
+    }
+    return hex.toString();
+  }
+
+  /**
+   * Issue #515: returns <code>true</code> if the given archive was already installed successfully
+   * by this startup installer (identical sidecar hash recorded) and the archive contents have not
+   * changed since. Any problem reading/computing the hash returns <code>false</code> (fail safe:
+   * reinstall).
+   */
+  static boolean isAlreadyInstalled(File pkgFile) {
+    File hashFile = getInstalledHashFile(pkgFile);
+    if (pkgFile == null || !pkgFile.isFile() || !hashFile.isFile()) return false;
+    try {
+      String recorded = FileUtils.readFileToString(hashFile, StandardCharsets.UTF_8).trim();
+      return recorded.equalsIgnoreCase(computeSha256(pkgFile));
+    } catch (Exception e) {
+      log.warn(
+          "Unable to verify installed hash for {}: {}",
+          pkgFile.getAbsolutePath(),
+          PSExceptionUtils.getMessageForLog(e));
+      return false;
+    }
+  }
+
+  /**
+   * Records the SHA-256 of the given archive after a successful install, so a later upgrade marking
+   * the package PENDING can skip reinstalling the identical archive. Failures are logged and
+   * ignored (the package simply reinstalls next time).
+   */
+  static void recordInstalled(File pkgFile) {
+    try {
+      FileUtils.writeStringToFile(
+          getInstalledHashFile(pkgFile), computeSha256(pkgFile), StandardCharsets.UTF_8);
+    } catch (Exception e) {
+      log.warn(
+          "Unable to record installed hash for {}: {}",
+          pkgFile.getAbsolutePath(),
+          PSExceptionUtils.getMessageForLog(e));
+    }
   }
 
   private File getPackageDir() {

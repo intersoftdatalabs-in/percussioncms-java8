@@ -335,6 +335,120 @@ public class PSJdbcColumnDef extends PSJdbcTableComponent {
   }
 
   /**
+   * Returns <code>true</code> if the only detected change (see {@link #isChanged(PSJdbcColumnDef)})
+   * is the column nullability. Issue #515: JDBC metadata commonly reports primary-key columns as
+   * NOT NULL while the packaged schema defaults to nullable, so a nullability-only difference must
+   * not force a full table recreate during post-upgrade package installation.
+   *
+   * @return <code>true</code> if this column was compared with {@link #isChanged(PSJdbcColumnDef)}
+   *     and nullability was the (first) differing attribute.
+   */
+  public boolean isNullabilityOnlyChange() {
+    return m_isChanged && isAllowedNullChanged;
+  }
+
+  /**
+   * Normalizes a native type name for comparison: upper-cases, trims, removes the <code>(size)
+   * </code> suffix (e.g. <code>NVARCHAR(MAX)</code> → <code>NVARCHAR</code>, <code>NUMBER(10,0)
+   * </code> → <code>NUMBER</code>), and strips a trailing <code>UNSIGNED</code>.
+   */
+  static String normalizeNativeType(String nativeType) {
+    if (nativeType == null) return null;
+    String normalized = nativeType.trim().toUpperCase();
+    int parenIdx = normalized.indexOf('(');
+    if (parenIdx >= 0) normalized = normalized.substring(0, parenIdx).trim();
+    if (normalized.endsWith(" UNSIGNED")) {
+      normalized = normalized.substring(0, normalized.length() - " UNSIGNED".length()).trim();
+    }
+    return normalized;
+  }
+
+  /**
+   * Issue #515: determines whether an existing native column type is compatible with the native
+   * type mapped for the desired JDBC type, even if the names differ due to DBMS type modernization
+   * (e.g. MSSQL <code>NVARCHAR(MAX)</code> vs mapped <code>NTEXT</code>, <code>VARBINARY(MAX)
+   * </code> vs <code>IMAGE</code>, <code>DATETIME2</code> vs <code>DATETIME</code>). Compatible
+   * types are not treated as schema drift, avoiding unnecessary table backup/drop/recreate cycles.
+   *
+   * @param jdbcType the desired JDBC type (see {@link java.sql.Types}).
+   * @param oldNativeType the native type reported for the existing column, may be <code>null</code>
+   *     .
+   * @param desiredNativeType the native type mapped for {@code jdbcType}, may be <code>null</code>.
+   * @return <code>true</code> if the normalized names are equal or belong to the same compatibility
+   *     family for {@code jdbcType}.
+   */
+  public static boolean isNativeTypeEquivalent(
+      int jdbcType, String oldNativeType, String desiredNativeType) {
+    String oldBase = normalizeNativeType(oldNativeType);
+    String desiredBase = normalizeNativeType(desiredNativeType);
+    if (oldBase == null || desiredBase == null) return false;
+    if (oldBase.equals(desiredBase)) return true;
+
+    switch (jdbcType) {
+      case Types.CLOB:
+      case Types.NCLOB:
+      case Types.LONGVARCHAR:
+      case Types.LONGNVARCHAR:
+        return isOneOf(
+            oldBase,
+            "NTEXT",
+            "NVARCHAR",
+            "VARCHAR",
+            "VARCHAR2",
+            "NVARCHAR2",
+            "TEXT",
+            "LONGTEXT",
+            "MEDIUMTEXT",
+            "TINYTEXT",
+            "CLOB",
+            "NCLOB",
+            "LONGVARCHAR",
+            "LONGNVARCHAR");
+      case Types.BLOB:
+      case Types.LONGVARBINARY:
+        return isOneOf(
+            oldBase,
+            "IMAGE",
+            "VARBINARY",
+            "BLOB",
+            "LONGBLOB",
+            "MEDIUMBLOB",
+            "TINYBLOB",
+            "BYTEA",
+            "RAW",
+            "LONGVARBINARY");
+      case Types.TIMESTAMP:
+        return isOneOf(oldBase, "DATETIME", "DATETIME2", "TIMESTAMP", "DATE", "TIMESTAMPTZ");
+      case Types.DATE:
+        return isOneOf(oldBase, "DATE", "DATETIME", "DATETIME2", "TIMESTAMP");
+      case Types.NUMERIC:
+      case Types.DECIMAL:
+        return isOneOf(oldBase, "NUMBER", "NUMERIC", "DECIMAL", "DEC");
+      case Types.VARCHAR:
+        return isOneOf(oldBase, "VARCHAR", "NVARCHAR", "VARCHAR2", "NVARCHAR2");
+      case Types.CHAR:
+      case Types.NCHAR:
+        return isOneOf(oldBase, "CHAR", "NCHAR", "CHARACTER");
+      case Types.BIT:
+      case Types.BOOLEAN:
+        return isOneOf(oldBase, "BIT", "BOOLEAN");
+      case Types.REAL:
+      case Types.FLOAT:
+      case Types.DOUBLE:
+        return isOneOf(oldBase, "REAL", "FLOAT", "DOUBLE", "DOUBLE PRECISION");
+      default:
+        return false;
+    }
+  }
+
+  private static boolean isOneOf(String value, String... candidates) {
+    for (String candidate : candidates) {
+      if (candidate.equals(value)) return true;
+    }
+    return false;
+  }
+
+  /**
    * Compares this column to another, testing equals of all members excluding the default value and
    * the dataTypeMap. Used to determine if this column specifies changes compared to a column that
    * has been cataloged from the database, and the default value does not become part of the
@@ -369,9 +483,9 @@ public class PSJdbcColumnDef extends PSJdbcTableComponent {
           int existingSize = Integer.parseInt(oldSize);
           if (existingSize < desiredSize) isChanged = true;
         } catch (NumberFormatException e) {
-          // shouldn't happen, but if it does, ignore it here and let
-          // the create/alter attempt report the error
-          isChanged = true;
+          // Issue #515: non-numeric sizes (e.g. "MAX" reported by some drivers/DBMSs)
+          // cannot be compared; incomparable sizes must not be treated as drift
+          // requiring a table recreate.
         }
       } else if (thisScale != null ^ oldScale != null) isChanged = true;
       else if (thisScale != null && !thisScale.equals(oldScale)) {
@@ -381,14 +495,15 @@ public class PSJdbcColumnDef extends PSJdbcTableComponent {
           int existingScale = Integer.parseInt(oldScale);
           if (existingScale < desiredScale) isChanged = true;
         } catch (NumberFormatException e) {
-          // shouldn't happen, but if it does, ignore it here and let
-          // the create/alter attempt report the error
-          isChanged = true;
+          // Issue #515: incomparable (non-numeric) scales are not treated as drift.
         }
       } else if (m_jdbcType != oldCol.m_jdbcType) {
         if (oldCol.m_nativeType != null) {
           String nativeType = m_dataTypeMap.getNativeString(m_jdbcType);
-          if (!oldCol.m_nativeType.equalsIgnoreCase(nativeType)) isChanged = true;
+          // Issue #515: compatible/modernized native types (e.g. NVARCHAR(MAX) vs NTEXT,
+          // DATETIME2 vs DATETIME) are not drift requiring a table recreate.
+          if (!isNativeTypeEquivalent(m_jdbcType, oldCol.m_nativeType, nativeType))
+            isChanged = true;
         } else isChanged = true;
       }
     }
@@ -710,8 +825,9 @@ public class PSJdbcColumnDef extends PSJdbcTableComponent {
   public boolean canAlter() {
     boolean canAlter = super.canAlter();
     if (canAlter && (getAction() == ACTION_CREATE || getAction() == ACTION_REPLACE)) {
-      if (isAllowedNullChanged) canAlter = false;
-      else if (m_defaultValue != null && m_defaultValue.trim().length() > 0) {
+      // Issue #515: a nullability-only change no longer blocks ALTER (previously it forced a
+      // full table backup/drop/recreate, e.g. for PK columns cataloged as NOT NULL).
+      if (m_defaultValue != null && m_defaultValue.trim().length() > 0) {
         canAlter = false;
       }
     }

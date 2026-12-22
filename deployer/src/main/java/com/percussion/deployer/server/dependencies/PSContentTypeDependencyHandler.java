@@ -77,6 +77,7 @@ import com.percussion.services.workflow.IPSWorkflowService;
 import com.percussion.services.workflow.PSWorkflowServiceLocator;
 import com.percussion.services.workflow.data.PSWorkflow;
 import com.percussion.tablefactory.PSJdbcColumnDef;
+import com.percussion.tablefactory.PSJdbcTableFactoryException;
 import com.percussion.tablefactory.PSJdbcTableSchema;
 import com.percussion.util.PSCollection;
 import com.percussion.utils.guid.IPSGuid;
@@ -836,6 +837,16 @@ public class PSContentTypeDependencyHandler extends PSContentEditorObjectDepende
     PSSchemaDependencyHandler schemaHandler =
         (PSSchemaDependencyHandler) getDependencyHandler(PSSchemaDependencyHandler.DEPENDENCY_TYPE);
     PSJdbcTableSchema newSchema = schemaHandler.getSchema(file, archive);
+    // Issue #515: packaged content-type schemas may carry alter="y", which makes
+    // PSJdbcPlanBuilder skip diffing against the live table and apply the packaged
+    // schema as-is (leading to unnecessary ALTER/RECREATE processing on upgrade).
+    // The schema handled here is a full content-type schema (current DB columns are
+    // merged into it below), so always diff it against the live table instead.
+    try {
+      newSchema.setAlter(false);
+    } catch (PSJdbcTableFactoryException e) {
+      throw new PSDeployException(IPSDeploymentErrors.UNEXPECTED_ERROR, e.getLocalizedMessage());
+    }
     PSJdbcTableSchema curSchema = dbmsHelper.findTable(newSchema.getName());
     if (isNew || curSchema == null) {
       dbmsHelper.processTable(newSchema);

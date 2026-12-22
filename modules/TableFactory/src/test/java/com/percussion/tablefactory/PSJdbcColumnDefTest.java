@@ -18,6 +18,7 @@
 package com.percussion.tablefactory;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -717,6 +718,69 @@ public class PSJdbcColumnDefTest {
     columnDef.setLimitSizeForIndex(false);
     size = columnDef.getAdjustedSize(false);
     assertTrue(size.equals("1000"));
+  }
+
+  /**
+   * Issue #515: a nullability-only difference is still reported by isChanged (existing semantics),
+   * but must be identifiable so PlanBuilder/TableSchema do not turn it into a full table recreate.
+   */
+  @Test
+  public void testNullabilityOnlyChange515() throws Exception {
+    PSJdbcColumnDef newCol =
+        new PSJdbcColumnDef(
+            m_map, "test", PSJdbcTableComponent.ACTION_CREATE, Types.VARCHAR, "255", true, null);
+    PSJdbcColumnDef oldCol =
+        new PSJdbcColumnDef(
+            m_map, "test", PSJdbcTableComponent.ACTION_CREATE, Types.VARCHAR, "255", false, null);
+
+    assertTrue(newCol.isChanged(oldCol));
+    assertTrue(newCol.isNullabilityOnlyChange());
+
+    PSJdbcColumnDef sameCol =
+        new PSJdbcColumnDef(
+            m_map, "test", PSJdbcTableComponent.ACTION_CREATE, Types.VARCHAR, "255", true, null);
+    assertFalse(newCol.isChanged(sameCol));
+    assertFalse(newCol.isNullabilityOnlyChange());
+  }
+
+  /** Issue #515: compatible/modernized native types are not schema drift. */
+  @Test
+  public void testNativeTypeEquivalence515() {
+    assertTrue(PSJdbcColumnDef.isNativeTypeEquivalent(Types.CLOB, "NVARCHAR(MAX)", "NTEXT"));
+    assertTrue(PSJdbcColumnDef.isNativeTypeEquivalent(Types.BLOB, "VARBINARY(MAX)", "IMAGE"));
+    assertTrue(PSJdbcColumnDef.isNativeTypeEquivalent(Types.TIMESTAMP, "DATETIME2", "DATETIME"));
+    assertTrue(PSJdbcColumnDef.isNativeTypeEquivalent(Types.TIMESTAMP, "DATE", "TIMESTAMP"));
+    assertTrue(
+        PSJdbcColumnDef.isNativeTypeEquivalent(Types.NUMERIC, "NUMBER(10,0)", "NUMERIC(18,0)"));
+    assertTrue(PSJdbcColumnDef.isNativeTypeEquivalent(Types.VARCHAR, "NVARCHAR", "VARCHAR2"));
+
+    assertFalse(PSJdbcColumnDef.isNativeTypeEquivalent(Types.CLOB, "IMAGE", "NTEXT"));
+    assertFalse(PSJdbcColumnDef.isNativeTypeEquivalent(Types.BLOB, "NTEXT", "IMAGE"));
+    assertFalse(PSJdbcColumnDef.isNativeTypeEquivalent(Types.CLOB, null, "NTEXT"));
+    assertFalse(PSJdbcColumnDef.isNativeTypeEquivalent(Types.CLOB, "CLOB", null));
+  }
+
+  /** Issue #515: isChanged must ignore a cataloged modernized native type. */
+  @Test
+  public void testIsChangedIgnoresEquivalentNativeType515() throws Exception {
+    PSJdbcColumnDef newCol =
+        new PSJdbcColumnDef(
+            m_map, "test", PSJdbcTableComponent.ACTION_CREATE, Types.CLOB, "4000", true, null);
+    PSJdbcColumnDef oldCol =
+        new PSJdbcColumnDef(
+            m_map,
+            "test",
+            PSJdbcTableComponent.ACTION_CREATE,
+            Types.LONGVARCHAR,
+            "4000",
+            true,
+            null);
+    oldCol.setNativeType("NVARCHAR(MAX)");
+
+    assertFalse(newCol.isChanged(oldCol));
+
+    oldCol.setNativeType("IMAGE");
+    assertTrue(newCol.isChanged(oldCol));
   }
 
   @Rule public TemporaryFolder temporaryFolder = new TemporaryFolder();
