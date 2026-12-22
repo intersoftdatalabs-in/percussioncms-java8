@@ -387,6 +387,62 @@
                          failonerror="false" silenceerrors="false"
           />
 
+        <!-- Self-heal CM1 CONTENTTYPES 313/314/315 previously overwritten by rffNav* (#594) -->
+        <if>
+            <and>
+                <available file="${install.dir}/ObjectStore/psx_cepercNavImage.xml"/>
+                <not>
+                    <available file="${install.dir}/ObjectStore/psx_cerffNavImage.xml"/>
+                </not>
+            </and>
+            <then>
+                <echo>Restoring CONTENTTYPES 313 from rffNavImage to percNavImage...</echo>
+                <PSExecSQLStmt rootDir="${install.dir}"
+                               printExceptionStackTrace="true"
+                               qualifyTableNames="CONTENTTYPES"
+                               sql="UPDATE CONTENTTYPES SET CONTENTTYPENAME = 'percNavImage', CONTENTTYPENEWREQUEST = '../psx_cepercNavImage/percNavImage.html', CONTENTTYPEQUERYREQUEST = '../psx_cepercNavImage/percNavImage.html' WHERE CONTENTTYPEID = 313 AND CONTENTTYPENAME = 'rffNavImage'"
+                               failonerror="false"
+                               silenceerrors="false"
+                />
+            </then>
+        </if>
+        <if>
+            <and>
+                <available file="${install.dir}/ObjectStore/psx_cepercNavon.xml"/>
+                <not>
+                    <available file="${install.dir}/ObjectStore/psx_cerffNavon.xml"/>
+                </not>
+            </and>
+            <then>
+                <echo>Restoring CONTENTTYPES 314 from rffNavon to percNavon...</echo>
+                <PSExecSQLStmt rootDir="${install.dir}"
+                               printExceptionStackTrace="true"
+                               qualifyTableNames="CONTENTTYPES"
+                               sql="UPDATE CONTENTTYPES SET CONTENTTYPENAME = 'percNavon', CONTENTTYPENEWREQUEST = '../psx_cepercNavon/percNavon.html', CONTENTTYPEQUERYREQUEST = '../psx_cepercNavon/percNavon.html' WHERE CONTENTTYPEID = 314 AND CONTENTTYPENAME = 'rffNavon'"
+                               failonerror="false"
+                               silenceerrors="false"
+                />
+            </then>
+        </if>
+        <if>
+            <and>
+                <available file="${install.dir}/ObjectStore/psx_cepercNavTree.xml"/>
+                <not>
+                    <available file="${install.dir}/ObjectStore/psx_cerffNavTree.xml"/>
+                </not>
+            </and>
+            <then>
+                <echo>Restoring CONTENTTYPES 315 from rffNavTree to percNavTree...</echo>
+                <PSExecSQLStmt rootDir="${install.dir}"
+                               printExceptionStackTrace="true"
+                               qualifyTableNames="CONTENTTYPES"
+                               sql="UPDATE CONTENTTYPES SET CONTENTTYPENAME = 'percNavTree', CONTENTTYPENEWREQUEST = '../psx_cepercNavTree/percNavTree.html', CONTENTTYPEQUERYREQUEST = '../psx_cepercNavTree/percNavTree.html' WHERE CONTENTTYPEID = 315 AND CONTENTTYPENAME = 'rffNavTree'"
+                               failonerror="false"
+                               silenceerrors="false"
+                />
+            </then>
+        </if>
+
     </target>
 
     <target name="init">
