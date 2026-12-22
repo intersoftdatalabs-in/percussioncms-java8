@@ -1183,7 +1183,9 @@ public class PSJdbcTableSchema implements Comparable<PSJdbcTableSchema> {
     for (PSJdbcColumnDef m_column : m_columns) {
       if (!m_column.canAlter()) {
         return false;
-      } else if (m_column.isChanged()) {
+      } else if (m_column.isChanged() && !m_column.isNullabilityOnlyChange()) {
+        // Issue #515: a nullability-only difference on a PK column (commonly PK columns
+        // cataloged as NOT NULL vs a nullable packaged schema) must not force a recreate.
         if (m_primaryKey != null && m_primaryKey.hasColumn(m_column.getName())) {
           return false;
         }

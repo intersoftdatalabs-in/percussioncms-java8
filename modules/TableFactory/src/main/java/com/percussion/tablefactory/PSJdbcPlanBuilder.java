@@ -24,14 +24,23 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 /** Creates execution plans for schema and data modifications. */
 public class PSJdbcPlanBuilder {
+
+  // Issue #515: schema-change diffs were only written to the (suppressed) TableFactory
+  // logMessage stream on the deployer path; also log them via Log4j2 for diagnosability.
+  private static final Logger log = LogManager.getLogger(PSJdbcPlanBuilder.class);
   /**
    * Creates an execution plan for processing the table's schema changes.
    *
@@ -114,8 +123,6 @@ public class PSJdbcPlanBuilder {
         createMissingTable(conn, dbmsDef, tableSchema, schemaPlan);
       }
     } else {
-      boolean hasRows = PSJdbcTableFactory.hasRows(conn, dbmsDef, tableSchema);
-
       // if not alter, get diffs, otherwise use alter schema
       StringBuilder schemaChangeBuffer = new StringBuilder();
       PSJdbcTableSchema tableChanges =
@@ -123,10 +130,21 @@ public class PSJdbcPlanBuilder {
               ? tableSchema
               : getTableChanges(curSchema, tableSchema, schemaChangeBuffer);
 
+      // Issue #515: only check for rows when the result can affect the plan (changes to
+      // apply, or old data to delete). Previously a full COUNT(*) ran for every table,
+      // even when there was no schema drift at all.
+      boolean hasRows =
+          (tableChanges.hasChanges() || tableSchema.isDelOldData())
+              && PSJdbcTableFactory.hasRows(conn, dbmsDef, tableSchema);
+
       // log the differences between the two schema objects
       if (tableChanges.hasChanges()) {
         PSJdbcTableFactory.logMessage("Schema change : " + NEWLINE);
         PSJdbcTableFactory.logMessage(schemaChangeBuffer.toString());
+        log.warn(
+            "Schema change detected for table {} (action will be ALTER or RECREATE):\n{}",
+            tableSchema.getName(),
+            schemaChangeBuffer.toString());
       }
       if (!tableChanges.hasChanges()) {
         // no changes, so just handle delolddata
@@ -270,6 +288,12 @@ public class PSJdbcPlanBuilder {
       String[] names = {"TABLE"};
       ResultSet rsTableNames = dmd.getTables(null, dbmsDef.getSchema(), "%", names);
 
+      // Issue #515: catalog each child table only once, reusing the cataloged schema
+      // for every additional imported-key row referencing this table (previously the
+      // same table was re-cataloged once per FK row).
+      Map<String, PSJdbcTableSchema> catalogedChildTables = new HashMap<>();
+      Set<String> addedChildTables = new HashSet<>();
+
       while (rsTableNames.next()) {
         String tableName = rsTableNames.getString("TABLE_NAME");
 
@@ -282,12 +306,17 @@ public class PSJdbcPlanBuilder {
             if (fTableName.compareToIgnoreCase(curSchema.getName()) != 0) // is it our child?
             continue;
 
-            // attempt to catalog the table, no data.
-            PSJdbcTableSchema curFKSchema =
-                PSJdbcTableFactory.catalogTable(
-                    conn, dbmsDef, tableSchema.getDataTypeMap(), tableName, false);
+            if (!catalogedChildTables.containsKey(tableName)) {
+              // attempt to catalog the table, no data.
+              catalogedChildTables.put(
+                  tableName,
+                  PSJdbcTableFactory.catalogTable(
+                      conn, dbmsDef, tableSchema.getDataTypeMap(), tableName, false));
+            }
 
-            curSchema.addTableWithForeignKey(curFKSchema);
+            if (addedChildTables.add(tableName)) {
+              curSchema.addTableWithForeignKey(catalogedChildTables.get(tableName));
+            }
           }
 
           rs.close();
@@ -1221,6 +1250,20 @@ public class PSJdbcPlanBuilder {
   }
 
   /**
+   * Issue #515 helper: returns <code>true</code> if every local column referenced by the given
+   * foreign key exists in the given (new) schema. Used to decide whether an existing DB foreign key
+   * that is not declared in the new schema can be safely preserved.
+   */
+  private static boolean fkColumnsExistInSchema(PSJdbcForeignKey fk, PSJdbcTableSchema schema) {
+    Iterator<String[]> cols = fk.getColumns();
+    while (cols.hasNext()) {
+      String[] col = cols.next();
+      if (col == null || col.length == 0 || schema.getColumn(col[0]) == null) return false;
+    }
+    return true;
+  }
+
+  /**
    * Diff the two schema objects and returns table schema object containing the changes. Will
    * contain all columns, and keys, with their actions set appropriately, and the table action will
    * be set to alter. If a component is not changed, it will still be included with its action set
@@ -1252,7 +1295,15 @@ public class PSJdbcPlanBuilder {
         buffer.append(newCol);
       } else {
         // exists, so see if it's changed
-        if (newCol.isChanged(oldCol)) {
+        boolean changed = newCol.isChanged(oldCol);
+        if (changed && newCol.isNullabilityOnlyChange()) {
+          // Issue #515: nullability-only differences (e.g. PK columns cataloged as
+          // NOT NULL vs a nullable packaged schema) are not drift requiring an
+          // ALTER or a full table recreate.
+          colAction = PSJdbcTableComponent.ACTION_NONE;
+          buffer.append("Ignoring nullability-only change for column: ");
+          buffer.append(newCol.getName()).append(NEWLINE);
+        } else if (changed) {
           colAction = PSJdbcTableComponent.ACTION_REPLACE;
           buffer.append("Modified column: ").append(NEWLINE);
           buffer.append("Old column: " + NEWLINE);
@@ -1316,8 +1367,17 @@ public class PSJdbcPlanBuilder {
     for (PSJdbcForeignKey fk : oldFKeys) {
       int fkAction;
       int idxFK = newFKeys.indexOf(fk);
-      // if Old FK not found in new one, then delete it
-      if (idxFK == -1) {
+      // Issue #515: if the new schema declares no foreign keys at all (shipped .ppkg
+      // schemas define none), preserve existing DB foreign keys instead of flagging
+      // every one for deletion - unless the FK references a removed column.
+      if (idxFK == -1 && newFKeys.isEmpty() && fkColumnsExistInSchema(fk, newSchema)) {
+        PSJdbcForeignKey difFKey =
+            new PSJdbcForeignKey(fk.getName(), fk.getColumns(), PSJdbcTableComponent.ACTION_NONE);
+        updateKeys.add(difFKey);
+        buffer.append("Preserving existing foreign key (not declared in new schema): ");
+        buffer.append(difFKey).append(NEWLINE);
+      } else if (idxFK == -1) {
+        // if Old FK not found in new one, then delete it
         PSJdbcForeignKey difFKey =
             new PSJdbcForeignKey(fk.getName(), fk.getColumns(), PSJdbcTableComponent.ACTION_DELETE);
         updateKeys.add(difFKey);

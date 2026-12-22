@@ -1211,12 +1211,14 @@ public class PSJdbcTableFactory {
 
     if (tableSchema == null) throw new IllegalArgumentException("tableSchema may not be null");
 
-    // Validate the table name before composing the SELECT COUNT(*) statement (CodeQL
+    // Validate the table name before composing the SELECT statement (CodeQL
     // java/sql-injection alert #521). The schema/database/driver fields come from dbmsDef
     // configuration; the table name is the most attacker-influenced input here.
+    // Issue #515: existence check only - SELECT 1 with maxRows(1) instead of a full
+    // SELECT COUNT(*) scan (which is very slow on large content-type tables).
     SecureStringUtils.requireSqlObjectNameOrNull(tableSchema.getName());
     String sqlStmt =
-        "SELECT COUNT(*) FROM "
+        "SELECT 1 FROM "
             + PSSqlHelper.qualifyTableName(
                 tableSchema.getName(),
                 dbmsDef.getDataBase(),
@@ -1227,13 +1229,11 @@ public class PSJdbcTableFactory {
     ResultSet rsCount = null;
 
     try {
-      int count = 0;
       stmt = PSSQLStatement.getStatement(conn);
+      stmt.setMaxRows(1);
       rsCount = stmt.executeQuery(sqlStmt);
 
-      if (rsCount.next()) count = rsCount.getInt(1);
-
-      return count > 0;
+      return rsCount.next();
     } catch (SQLException e) {
       Object[] args = {tableSchema.getName(), PSJdbcTableFactoryException.formatSqlException(e)};
       throw new PSJdbcTableFactoryException(IPSTableFactoryErrors.CHECK_EXISTING_DATA, args, e);
