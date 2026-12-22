@@ -116,6 +116,11 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || passwords['Admin'];
 const EDITOR_PASSWORD = process.env.EDITOR_PASSWORD || passwords['Editor'];
 const CONTRIBUTOR_PASSWORD = process.env.CONTRIBUTOR_PASSWORD || passwords['Contributor'];
 
+// LDAP test user (help-server OpenLDAP setup, see tests/bugs/bug-586-ldap.spec.ts).
+// The password lives only in .env (LDAP_PASSWORD); there is no generated-passwords entry for LDAP users.
+const LDAP_USERNAME = process.env.LDAP_USERNAME || 'ldap586';
+const LDAP_PASSWORD = process.env.LDAP_PASSWORD || '';
+
 async function login(page, username, password) {
   if (!password) {
     throw new Error(`Password for ${username} not set and could not be read from installation`);
@@ -143,6 +148,11 @@ async function loginAsContributor(page) {
   await login(page, USERNAME_CONTRIBUTOR, CONTRIBUTOR_PASSWORD);
 }
 
+/** Logs in as the LDAP test user through the same login form (authentication itself is handled by the directory provider). */
+async function loginAsLdapUser(page) {
+  await login(page, LDAP_USERNAME, LDAP_PASSWORD);
+}
+
 module.exports = {
   BASE_URL: PERCUSSION_URL,
   DTS_URL,
@@ -152,7 +162,10 @@ module.exports = {
   ADMIN_PASSWORD,
   EDITOR_PASSWORD,
   CONTRIBUTOR_PASSWORD,
+  LDAP_USERNAME,
+  LDAP_PASSWORD,
   loginAsAdmin,
   loginAsEditor,
-  loginAsContributor
+  loginAsContributor,
+  loginAsLdapUser
 };
