@@ -196,6 +196,10 @@ public class PSStartupPkgInstaller implements IPSNotificationListener, IPSMainte
       // uninstall package
       doPackageUninstall(packageName, isRevertEntry);
 
+      // Issue #515 (review): drop the installed-hash sidecar so re-adding the same
+      // .ppkg as PENDING later cannot be mistaken for "already installed".
+      deleteInstalledRecord(new File(getPackageDir(), packageName + ".ppkg"));
+
       // remove from package list if we are not reverting, otherwise set it to pending.
       if (!PackageFileStatus.REVERT.equals(entry.getStatus())) {
         packageFileList.getEntries().remove(entry);
@@ -499,8 +503,9 @@ public class PSStartupPkgInstaller implements IPSNotificationListener, IPSMainte
    * reinstall).
    */
   static boolean isAlreadyInstalled(File pkgFile) {
+    if (pkgFile == null || !pkgFile.isFile()) return false;
     File hashFile = getInstalledHashFile(pkgFile);
-    if (pkgFile == null || !pkgFile.isFile() || !hashFile.isFile()) return false;
+    if (!hashFile.isFile()) return false;
     try {
       String recorded = FileUtils.readFileToString(hashFile, StandardCharsets.UTF_8).trim();
       return recorded.equalsIgnoreCase(computeSha256(pkgFile));
@@ -519,12 +524,33 @@ public class PSStartupPkgInstaller implements IPSNotificationListener, IPSMainte
    * ignored (the package simply reinstalls next time).
    */
   static void recordInstalled(File pkgFile) {
+    if (pkgFile == null) return;
     try {
       FileUtils.writeStringToFile(
           getInstalledHashFile(pkgFile), computeSha256(pkgFile), StandardCharsets.UTF_8);
     } catch (Exception e) {
       log.warn(
           "Unable to record installed hash for {}: {}",
+          pkgFile.getAbsolutePath(),
+          PSExceptionUtils.getMessageForLog(e));
+    }
+  }
+
+  /**
+   * Deletes the installed-hash sidecar for the given archive (called on uninstall), so the package
+   * cannot later be skipped as "already installed". Missing sidecar / <code>null</code> file is a
+   * no-op; failures are logged and ignored.
+   */
+  static void deleteInstalledRecord(File pkgFile) {
+    if (pkgFile == null) return;
+    try {
+      File hashFile = getInstalledHashFile(pkgFile);
+      if (hashFile.isFile() && !hashFile.delete()) {
+        log.warn("Unable to delete installed hash file {}", hashFile.getAbsolutePath());
+      }
+    } catch (Exception e) {
+      log.warn(
+          "Unable to delete installed hash for {}: {}",
           pkgFile.getAbsolutePath(),
           PSExceptionUtils.getMessageForLog(e));
     }

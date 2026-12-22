@@ -1295,14 +1295,15 @@ public class PSJdbcPlanBuilder {
         buffer.append(newCol);
       } else {
         // exists, so see if it's changed
-        if (newCol.isChanged(oldCol) && newCol.isNullabilityOnlyChange()) {
+        boolean changed = newCol.isChanged(oldCol);
+        if (changed && newCol.isNullabilityOnlyChange()) {
           // Issue #515: nullability-only differences (e.g. PK columns cataloged as
           // NOT NULL vs a nullable packaged schema) are not drift requiring an
           // ALTER or a full table recreate.
           colAction = PSJdbcTableComponent.ACTION_NONE;
           buffer.append("Ignoring nullability-only change for column: ");
           buffer.append(newCol.getName()).append(NEWLINE);
-        } else if (newCol.isChanged(oldCol)) {
+        } else if (changed) {
           colAction = PSJdbcTableComponent.ACTION_REPLACE;
           buffer.append("Modified column: ").append(NEWLINE);
           buffer.append("Old column: " + NEWLINE);

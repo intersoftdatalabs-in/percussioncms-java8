@@ -462,6 +462,8 @@ public class PSJdbcColumnDef extends PSJdbcTableComponent {
    */
   public boolean isChanged(PSJdbcColumnDef oldCol) {
     boolean isChanged = false;
+    // Reset on every comparison so isNullabilityOnlyChange() reflects only this comparison.
+    isAllowedNullChanged = false;
     if (oldCol == null) isChanged = true;
     else {
       // don't use adjusted size for oldcol
@@ -470,11 +472,11 @@ public class PSJdbcColumnDef extends PSJdbcTableComponent {
       String thisScale = getScale();
       String oldScale = oldCol.getScale();
 
+      // NOTE (review on #612): the nullability check must come LAST in this else-if chain.
+      // Checking it first would short-circuit and mask real size/scale/type changes that
+      // happen to coincide with a nullability difference.
       if (!super.equals(oldCol)) isChanged = true;
-      else if (m_allowsNull ^ oldCol.m_allowsNull) {
-        isChanged = true;
-        isAllowedNullChanged = true;
-      } else if (thisAdjSize != null ^ oldSize != null) {
+      else if (thisAdjSize != null ^ oldSize != null) {
         isChanged = true;
       } else if (thisAdjSize != null && !thisAdjSize.equals(oldSize)) {
         // only consider it a change if the existing size is too small
@@ -505,6 +507,11 @@ public class PSJdbcColumnDef extends PSJdbcTableComponent {
           if (!isNativeTypeEquivalent(m_jdbcType, oldCol.m_nativeType, nativeType))
             isChanged = true;
         } else isChanged = true;
+      } else if (m_allowsNull ^ oldCol.m_allowsNull) {
+        // Checked last (see above): only reached when name/action, size, scale, jdbc type
+        // and native type all match, i.e. nullability is the ONLY difference.
+        isChanged = true;
+        isAllowedNullChanged = true;
       }
     }
 

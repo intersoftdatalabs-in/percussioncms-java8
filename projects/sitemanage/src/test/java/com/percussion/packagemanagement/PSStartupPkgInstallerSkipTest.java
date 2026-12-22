@@ -64,6 +64,28 @@ public class PSStartupPkgInstallerSkipTest {
     assertFalse(
         PSStartupPkgInstaller.isAlreadyInstalled(
             new File(temporaryFolder.getRoot(), "missing.ppkg")));
+
+    // Null archive -> never skip, and record/delete are no-ops (review on #612: no NPE).
+    assertFalse(PSStartupPkgInstaller.isAlreadyInstalled(null));
+    PSStartupPkgInstaller.recordInstalled(null);
+    PSStartupPkgInstaller.deleteInstalledRecord(null);
+  }
+
+  @Test
+  public void testDeleteInstalledRecord515() throws Exception {
+    File pkgFile = new File(temporaryFolder.getRoot(), "uninstall.ppkg");
+    FileUtils.writeStringToFile(pkgFile, "package-content", StandardCharsets.UTF_8);
+
+    PSStartupPkgInstaller.recordInstalled(pkgFile);
+    assertTrue(PSStartupPkgInstaller.isAlreadyInstalled(pkgFile));
+
+    // Review on #612: uninstalling must drop the sidecar so a later PENDING re-add installs.
+    PSStartupPkgInstaller.deleteInstalledRecord(pkgFile);
+    assertFalse(PSStartupPkgInstaller.getInstalledHashFile(pkgFile).exists());
+    assertFalse(PSStartupPkgInstaller.isAlreadyInstalled(pkgFile));
+
+    // Deleting when no sidecar exists is a no-op.
+    PSStartupPkgInstaller.deleteInstalledRecord(pkgFile);
   }
 
   @Test
