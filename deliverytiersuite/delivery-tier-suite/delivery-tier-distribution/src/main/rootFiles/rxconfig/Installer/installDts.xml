@@ -796,30 +796,134 @@
             <replace file="${install.dir}${staging.dir}/Deployment/Server/bin/setenv.bat" summary="yes"
                      token="@JAVA_OPTS@" value="-Drxdeploydir=${install.dir}">
             </replace>
+            <!-- Issue #544: probe the registered JRE for TLS 1.3 support.
+                 Oracle Java 8u261+ and OpenJDK/Corretto 8u272+ JSSE support TLSv1.3
+                 (TLS_AES_256_GCM_SHA384 / TLS_AES_128_GCM_SHA256); Java 9+ always does.
+                 CHACHA20 remains unsupported on Java 8 JSSE regardless (added in Java 11).
+                 Fail safe: if the JRE binary or version cannot be read, treat TLS 1.3 as
+                 unsupported and keep the previous TLSv1.2-only behaviour below. -->
+            <!-- Ant properties are immutable, so declare locals: without them a second
+                 invocation of this macro in the same Ant run (e.g. Prod + Staging) would
+                 reuse the first run's probe results. -->
+            <local name="perc.java.version.stdout"/>
+            <local name="perc.java.version.stderr"/>
+            <local name="perc.java.update"/>
+            <local name="perc.tls13.update.ok"/>
+            <local name="perc.tls13.major.ok"/>
+            <local name="perc.tls13.supported"/>
+            <local name="perc.catalina.content"/>
+            <local name="perc.ciphers.present"/>
+            <local name="perc.catalina.content2"/>
+            <local name="perc.ciphers.present2"/>
+            <local name="perc.catalina.content3"/>
+            <local name="perc.ciphers.present3"/>
+            <echo>Checking registered JRE (${perc.java.home}) for TLS 1.3 support...</echo>
+            <if>
+                <available file="${perc.java.home}/bin/java.exe" type="file"/>
+                <then>
+                    <exec executable="${perc.java.home}/bin/java.exe" failonerror="false"
+                          outputproperty="perc.java.version.stdout" errorproperty="perc.java.version.stderr">
+                        <arg value="-version"/>
+                    </exec>
+                </then>
+                <else>
+                    <if>
+                        <available file="${perc.java.home}/bin/java" type="file"/>
+                        <then>
+                            <exec executable="${perc.java.home}/bin/java" failonerror="false"
+                                  outputproperty="perc.java.version.stdout" errorproperty="perc.java.version.stderr">
+                                <arg value="-version"/>
+                            </exec>
+                        </then>
+                    </if>
+                </else>
+            </if>
+            <!-- Fill only if the exec above set nothing (missing JRE binary): keeps the echo
+                 and regex inputs below from seeing a literal ${...}. Must stay after the
+                 exec, as <exec outputproperty> will not overwrite an already-set property. -->
+            <property name="perc.java.version.stdout" value=""/>
+            <property name="perc.java.version.stderr" value=""/>
+            <propertyregex property="perc.java.update" input="${perc.java.version.stdout} ${perc.java.version.stderr}"
+                           regexp="1\.8\.0_([0-9]+)" select="\1" casesensitive="false" override="true"/>
+            <property name="perc.java.update" value=""/>
+            <propertyregex property="perc.tls13.update.ok" input="${perc.java.update}"
+                           regexp="^(27[2-9]|2[89][0-9]|[3-9][0-9]{2}|[0-9]{4,})$" select="true" casesensitive="false" override="true"/>
+            <propertyregex property="perc.tls13.major.ok" input="${perc.java.version.stdout} ${perc.java.version.stderr}"
+                           regexp="version &quot;([9]|[1-9][0-9]+)[.\-&quot;]" select="\1" casesensitive="false" override="true"/>
+            <condition property="perc.tls13.supported" value="true" else="false">
+                <or>
+                    <isset property="perc.tls13.update.ok"/>
+                    <isset property="perc.tls13.major.ok"/>
+                </or>
+            </condition>
+            <echo>Registered JRE TLS 1.3 support: ${perc.tls13.supported} (java -version: ${perc.java.version.stdout} ${perc.java.version.stderr})</echo>
             <echo>Registering current TLS ciphers...</echo>
             <echo>NOTE: Ciphers supported will depend on the JRE version and make (OpenJRE-8 vs OracleJRE-8) for the JRE registered in ${install.dir}/JRE...</echo>
-            <propertyfile file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties">
-                <entry key="https.ciphers" value="TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"/>
-                <entry key="https.keystoreType" default="JKS"/>
-            </propertyfile>
+            <if>
+                <istrue value="${perc.tls13.supported}"/>
+                <then>
+                    <!-- An uncommented https.ciphers line (allowing spaces around '=') counts as
+                         existing config to preserve. A plain substring check would false-positive on
+                         a commented-out '#https.ciphers=TLS...' line and miss 'https.ciphers = TLS...'. -->
+                    <if>
+                        <available file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties" type="file"/>
+                        <then>
+                            <loadfile property="perc.catalina.content" srcfile="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"/>
+                            <propertyregex property="perc.ciphers.present" input="${perc.catalina.content}"
+                                           regexp="(^|[\r\n])[ \t]*https\.ciphers[ \t]*=[ \t]*TLS" select="true" casesensitive="false" override="true"/>
+                        </then>
+                    </if>
+                    <if>
+                        <isset property="perc.ciphers.present"/>
+                        <then>
+                            <echo>Preserving existing https.ciphers (TLS 1.3 is supported by the registered JRE); unsupported/weak entries are still stripped below...</echo>
+                            <propertyfile file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties">
+                                <entry key="https.keystoreType" default="JKS"/>
+                            </propertyfile>
+                        </then>
+                        <else>
+                            <propertyfile file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties">
+                                <entry key="https.ciphers" value="TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"/>
+                                <entry key="https.keystoreType" default="JKS"/>
+                            </propertyfile>
+                        </else>
+                    </if>
+                </then>
+                <else>
+                    <propertyfile file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties">
+                        <entry key="https.ciphers" value="TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"/>
+                        <entry key="https.keystoreType" default="JKS"/>
+                    </propertyfile>
+                </else>
+            </if>
 
-            <!-- 
+            <!--
                  Always sanitize https.ciphers on both fresh install and upgrade.
                  Customers (or previous security hardening) may have added ChaCha20-Poly1305 or TLS 1.3-only ciphers
                  (TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_*_WITH_CHACHA20_POLY1305_SHA256, TLS_AES_* etc.).
-                 These cause JSSEUtil warnings and are not supported on Java 8 + the JSSE connector used by DTS.
-                 We force a known-good list + strip any remaining bad entries.
+                 CHACHA20 is unsupported on Java 8 JSSE (added in Java 11) and is always stripped.
+                 TLS_AES_* (TLS 1.3) is supported on Java 8u272+/9+ (see perc.tls13.supported probe above)
+                 and is preserved when supported; on older Java 8 it is stripped as before.
+                 TLS_RSA_*/CBC/DES/RC4/MD5/NULL/EXPORT/anon entries below are always stripped.
             -->
             <echo>Removing any unsupported ciphers from configuration (Java 8 + JSSE compatibility)...</echo>
-            <!-- Strip all known bad ChaCha20-Poly1305 and TLS 1.3-only ciphers (TLS_AES_*, any ChaCha20 variant) -->
+            <!-- Strip ChaCha20-Poly1305 ciphers (unsupported on Java 8 JSSE, all variants) -->
             <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
                            match="(,|^)[^,]*CHACHA20[^,]*(,|$)" replace="" byline="true" flags="g"/>
-            <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
-                           match="(,|^)TLS_AES_[^,]*(,|$)" replace="" byline="true" flags="g"/>
             <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
                            match="(,|^)[^,]*CHACHA20[^,]*(,|$)" replace="" byline="true" flags="g"/>
-            <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
-                           match="(,|^)TLS_AES_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+            <!-- Strip TLS 1.3-only TLS_AES_* ciphers only when the registered JRE lacks TLS 1.3 (pre-8u272 Java 8) -->
+            <if>
+                <not>
+                    <istrue value="${perc.tls13.supported}"/>
+                </not>
+                <then>
+                    <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                                   match="(,|^)TLS_AES_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+                    <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                                   match="(,|^)TLS_AES_[^,]*(,|$)" replace="" byline="true" flags="g"/>
+                </then>
+            </if>
             <!-- Strip weak ciphers without forward secrecy or with known-broken primitives:
                  plain TLS_RSA_WITH_* (no ECDHE), CBC-mode, DES/3DES, RC4, MD5, NULL, EXPORT, anon.
                  ECDHE+AES-GCM (the enforced default above) is preserved. -->
@@ -844,30 +948,84 @@
                            match="=," replace="=" byline="true"/>
             <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
                            match="=," replace="=" byline="true"/>
+            <!-- If sanitization stripped every entry (e.g. https.ciphers held only weak
+                 TLS_RSA_WITH_* ciphers), the strip patterns above consume the whole
+                 'https.ciphers=...' token, leaving no line to patch. So detect a missing/
+                 empty uncommented value by reloading the file, and restore the default
+                 ECDHE+AES-GCM list via <propertyfile> when none remains. Fresh locals are
+                 used for the reload, as an already-set property will not be overwritten. -->
+            <if>
+                <available file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties" type="file"/>
+                <then>
+                    <loadfile property="perc.catalina.content2" srcfile="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"/>
+                    <propertyregex property="perc.ciphers.present2" input="${perc.catalina.content2}"
+                                   regexp="(^|[\r\n])[ \t]*https\.ciphers[ \t]*=[ \t]*\S" select="true" casesensitive="false" override="true"/>
+                </then>
+            </if>
+            <if>
+                <not>
+                    <isset property="perc.ciphers.present2"/>
+                </not>
+                <then>
+                    <echo>WARNING: https.ciphers is empty after removing unsupported ciphers; restoring the default ECDHE+AES-GCM ciphers in ${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties...</echo>
+                    <propertyfile file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties">
+                        <entry key="https.ciphers" value="TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"/>
+                        <entry key="https.keystoreType" default="JKS"/>
+                    </propertyfile>
+                </then>
+            </if>
+            <if>
+                <available file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties" type="file"/>
+                <then>
+                    <loadfile property="perc.catalina.content3" srcfile="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"/>
+                    <propertyregex property="perc.ciphers.present3" input="${perc.catalina.content3}"
+                                   regexp="(^|[\r\n])[ \t]*https\.ciphers[ \t]*=[ \t]*\S" select="true" casesensitive="false" override="true"/>
+                </then>
+            </if>
+            <if>
+                <not>
+                    <isset property="perc.ciphers.present3"/>
+                </not>
+                <then>
+                    <echo>WARNING: https.ciphers is empty after removing unsupported ciphers; restoring the default ECDHE+AES-GCM ciphers in ${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties...</echo>
+                    <propertyfile file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties">
+                        <entry key="https.ciphers" value="TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"/>
+                        <entry key="https.keystoreType" default="JKS"/>
+                    </propertyfile>
+                </then>
+            </if>
 
-            <!-- 
+            <!--
                  Upgrade-only handling for TLS 1.3 protocol settings (sslEnabledProtocols / protocols).
                  These are less likely to be in fresh templates but customers may have added them during hardening.
             -->
             <if>
                 <istrue value="@{upgrade}"/>
                 <then>
-                    <echo>Scanning for TLS 1.3 protocol configuration from previous hardening (not supported on Java 8)...</echo>
+                    <echo>Scanning for TLS 1.3 protocol configuration from previous hardening...</echo>
                     <if>
                         <or>
                             <resourcecontains resource="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties" substring="TLSv1.3"/>
                             <resourcecontains resource="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties" substring="TLSv1.3"/>
                         </or>
                         <then>
-                            <echo>WARNING: TLS 1.3 protocols detected in perc-catalina.properties. These are not supported on Java 8 with JSSE and have been removed.</echo>
-                            <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
-                                           match="^https\.sslEnabledProtocols=.*$" replace="https.sslEnabledProtocols=TLSv1.2" byline="true"/>
-                            <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
-                                           match="^https\.protocols=.*$" replace="https.protocols=TLSv1.2" byline="true"/>
-                            <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
-                                           match="^https\.sslEnabledProtocols=.*$" replace="https.sslEnabledProtocols=TLSv1.2" byline="true"/>
-                            <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
-                                           match="^https\.protocols=.*$" replace="https.protocols=TLSv1.2" byline="true"/>
+                            <if>
+                                <istrue value="${perc.tls13.supported}"/>
+                                <then>
+                                    <echo>Preserving TLS 1.3 protocol configuration in perc-catalina.properties: TLSv1.3 is supported by the registered JRE (Java 8u272+ / Java 9+). CHACHA20 ciphers remain unsupported on Java 8 and have been removed above.</echo>
+                                </then>
+                                <else>
+                                    <echo>WARNING: TLS 1.3 protocols detected in perc-catalina.properties, but the registered JRE does not support TLS 1.3 (Java 8u272+ required). Downgrading https.sslEnabledProtocols/https.protocols to TLSv1.2.</echo>
+                                    <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                                                   match="^https\.sslEnabledProtocols=.*$" replace="https.sslEnabledProtocols=TLSv1.2" byline="true"/>
+                                    <replaceregexp file="${install.dir}${staging.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                                                   match="^https\.protocols=.*$" replace="https.protocols=TLSv1.2" byline="true"/>
+                                    <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                                                   match="^https\.sslEnabledProtocols=.*$" replace="https.sslEnabledProtocols=TLSv1.2" byline="true"/>
+                                    <replaceregexp file="${install.dir}/Deployment/Server/conf/perc/perc-catalina.properties"
+                                                   match="^https\.protocols=.*$" replace="https.protocols=TLSv1.2" byline="true"/>
+                                </else>
+                            </if>
                         </then>
                     </if>
                 </then>
