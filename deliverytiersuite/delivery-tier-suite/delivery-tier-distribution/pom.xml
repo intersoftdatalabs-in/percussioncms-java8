@@ -4,7 +4,7 @@
     <parent>
         <groupId>com.percussion.deliverytier</groupId>
         <artifactId>delivery-tier-suite</artifactId>
-        <version>8.1.8.11</version>
+        <version>8.1.8.12-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>delivery-tier-distribution</artifactId>
