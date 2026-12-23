@@ -82,6 +82,28 @@ public class PSContentMigrationService implements IPSContentMigrationService {
       IPSNameGenerator nameGenerator,
       IPSPageImportQueue pageImportQueue,
       IPSPageTemplateService pageTemplateService) {
+    this(
+        pageService,
+        renderAssemblyBridge,
+        templateService,
+        assetService,
+        itemWorkflowService,
+        nameGenerator,
+        pageImportQueue,
+        pageTemplateService,
+        PSGuidManagerLocator.getGuidMgr());
+  }
+
+  PSContentMigrationService(
+      IPSPageService pageService,
+      IPSRenderAssemblyBridge renderAssemblyBridge,
+      IPSTemplateService templateService,
+      IPSAssetService assetService,
+      IPSItemWorkflowService itemWorkflowService,
+      IPSNameGenerator nameGenerator,
+      IPSPageImportQueue pageImportQueue,
+      IPSPageTemplateService pageTemplateService,
+      IPSGuidManager guidMgr) {
     super();
     this.pageService = pageService;
     this.renderAssemblyBridge = renderAssemblyBridge;
@@ -90,7 +112,7 @@ public class PSContentMigrationService implements IPSContentMigrationService {
     this.itemWorkflowService = itemWorkflowService;
     this.nameGenerator = nameGenerator;
     this.pageImportQueue = pageImportQueue;
-    guidMgr = PSGuidManagerLocator.getGuidMgr();
+    this.guidMgr = guidMgr;
     this.pageTemplateService = pageTemplateService;
   }
 
@@ -119,38 +141,46 @@ public class PSContentMigrationService implements IPSContentMigrationService {
     Document refDoc = getReferenceDocument(templateId, referencePageId);
     PSTemplate template = templateService.load(templateId);
     for (String pageId : newPageIds) {
-      if (itemWorkflowService.isCheckedOutToSomeoneElse(pageId)) {
-        failedItems.put(pageId, "Failed to process, the page is being edited by someone else.");
-        continue;
-      }
-
-      // Check out the item if it is not checked out to the current user
       boolean checkedout = false;
-      if (!itemWorkflowService.isCheckedOutToCurrentUser(pageId)) {
-        try {
-          itemWorkflowService.checkOut(pageId);
-          checkedout = true;
-        } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
-          log.warn(PSExceptionUtils.getMessageForLog(e));
+      try {
+        if (itemWorkflowService.isCheckedOutToSomeoneElse(pageId)) {
+          failedItems.put(pageId, "Failed to process, the page is being edited by someone else.");
+          continue;
         }
-      }
-      pageTemplateService.changeTemplate(pageId, templateId);
-      // Find applicable widgets
-      List<ApplicableWidget> applicableWidgets = findEmptyWidgets(templateId, pageId);
-      if (applicableWidgets.isEmpty()) {
-        log.debug("Could not find any applicable widgets skipping migration process.");
-      } else {
-        PSPage page = pageService.load(pageId);
-        findMatchingContent(page, template, refDoc, applicableWidgets);
-        updatePage(pageId, templateId, applicableWidgets);
-      }
 
-      // If the item has been checked out by this process, then check it in.
-      if (checkedout) {
-        try {
-          itemWorkflowService.checkIn(pageId);
-        } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
-          log.warn(PSExceptionUtils.getMessageForLog(e));
+        // Check out the item if it is not checked out to the current user
+        if (!itemWorkflowService.isCheckedOutToCurrentUser(pageId)) {
+          try {
+            itemWorkflowService.checkOut(pageId);
+            checkedout = true;
+          } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
+            log.warn(PSExceptionUtils.getMessageForLog(e));
+          }
+        }
+        pageTemplateService.changeTemplate(pageId, templateId);
+        // Find applicable widgets
+        List<ApplicableWidget> applicableWidgets = findEmptyWidgets(templateId, pageId);
+        if (applicableWidgets.isEmpty()) {
+          log.debug("Could not find any applicable widgets skipping migration process.");
+        } else {
+          PSPage page = pageService.load(pageId);
+          findMatchingContent(page, template, refDoc, applicableWidgets);
+          updatePage(pageId, templateId, applicableWidgets);
+        }
+      } catch (PSDataServiceException
+          | IPSItemWorkflowService.PSItemWorkflowServiceException
+          | RuntimeException e) {
+        String msg = PSExceptionUtils.getMessageForLog(e);
+        log.error("Failed to migrate content for page {}: {}", pageId, msg);
+        failedItems.put(pageId, msg);
+      } finally {
+        // If the item has been checked out by this process, then check it in.
+        if (checkedout) {
+          try {
+            itemWorkflowService.checkIn(pageId);
+          } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
+            log.warn(PSExceptionUtils.getMessageForLog(e));
+          }
         }
       }
     }
@@ -172,46 +202,58 @@ public class PSContentMigrationService implements IPSContentMigrationService {
     }
     PSTemplate template = templateService.load(templateId);
     for (String pageId : pageIds) {
-      PSPage page = pageService.load(pageId);
-      // FB: ES_COMPARING_STRINGS_WITH_EQ  NC 1-16-16
-      if (template.getContentMigrationVersion().equals(page.getTemplateContentMigrationVersion())) {
-        log.info(
-            "Both template {} and page {} have same version skipping content migration.",
-            templateId,
-            pageId);
-      }
-      if (itemWorkflowService.isCheckedOutToSomeoneElse(pageId)) {
-        failedItems.put(pageId, "Failed to process, the page is being edited by someone else.");
-        continue;
-      }
-
-      // Check out the item if it is not checked out to the current user
       boolean checkedout = false;
-      if (!itemWorkflowService.isCheckedOutToCurrentUser(pageId)) {
-        try {
-          itemWorkflowService.checkOut(pageId);
-          checkedout = true;
-        } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
-          log.warn(PSExceptionUtils.getMessageForLog(e));
+      try {
+        PSPage page = pageService.load(pageId);
+        // FB: ES_COMPARING_STRINGS_WITH_EQ  NC 1-16-16
+        if (template
+            .getContentMigrationVersion()
+            .equals(page.getTemplateContentMigrationVersion())) {
+          log.info(
+              "Both template {} and page {} have same version skipping content migration.",
+              templateId,
+              pageId);
         }
-      }
-      // Find applicable widgets
-      List<ApplicableWidget> applicableWidgets = findEmptyWidgets(templateId, pageId);
-      if (!applicableWidgets.isEmpty()) {
-        findMatchingContent(page, template, refDoc, applicableWidgets);
-        updatePage(pageId, templateId, applicableWidgets);
-      } else {
-        log.debug(
-            "Could not find any applicable widgets skipping migration process for page {}", pageId);
-        pageService.updateMigrationEmptyWidgetFlag(pageId, false);
-      }
-      pageService.updateTemplateMigrationVersion(pageId);
-      // If the item has been checked out by this process, then check it in.
-      if (checkedout) {
-        try {
-          itemWorkflowService.checkIn(pageId);
-        } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
-          log.warn(PSExceptionUtils.getMessageForLog(e));
+        if (itemWorkflowService.isCheckedOutToSomeoneElse(pageId)) {
+          failedItems.put(pageId, "Failed to process, the page is being edited by someone else.");
+          continue;
+        }
+
+        // Check out the item if it is not checked out to the current user
+        if (!itemWorkflowService.isCheckedOutToCurrentUser(pageId)) {
+          try {
+            itemWorkflowService.checkOut(pageId);
+            checkedout = true;
+          } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
+            log.warn(PSExceptionUtils.getMessageForLog(e));
+          }
+        }
+        // Find applicable widgets
+        List<ApplicableWidget> applicableWidgets = findEmptyWidgets(templateId, pageId);
+        if (!applicableWidgets.isEmpty()) {
+          findMatchingContent(page, template, refDoc, applicableWidgets);
+          updatePage(pageId, templateId, applicableWidgets);
+        } else {
+          log.debug(
+              "Could not find any applicable widgets skipping migration process for page {}",
+              pageId);
+          pageService.updateMigrationEmptyWidgetFlag(pageId, false);
+        }
+        pageService.updateTemplateMigrationVersion(pageId);
+      } catch (PSDataServiceException
+          | IPSItemWorkflowService.PSItemWorkflowServiceException
+          | RuntimeException e) {
+        String msg = PSExceptionUtils.getMessageForLog(e);
+        log.error("Failed to migrate content for page {}: {}", pageId, msg);
+        failedItems.put(pageId, msg);
+      } finally {
+        // If the item has been checked out by this process, then check it in.
+        if (checkedout) {
+          try {
+            itemWorkflowService.checkIn(pageId);
+          } catch (IPSItemWorkflowService.PSItemWorkflowServiceException e) {
+            log.warn(PSExceptionUtils.getMessageForLog(e));
+          }
         }
       }
     }
