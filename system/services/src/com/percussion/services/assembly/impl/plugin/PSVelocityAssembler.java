@@ -976,6 +976,10 @@ public class PSVelocityAssembler extends PSAssemblerBase
       }
 
 
+      // Default max macro recursion depth to match sys_percNavigationWidget.vm's 40-slot $_entryIdx array
+      // for upgraded instances whose existing velocity.properties omits velocimacro.max.depth.
+      velProps.putIfAbsent(RuntimeConstants.VM_MAX_DEPTH, "40");
+
       try
       {
          runtimeSvc.init(velProps);
