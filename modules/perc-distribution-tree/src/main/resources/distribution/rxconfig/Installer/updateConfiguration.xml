@@ -227,6 +227,15 @@
 
         <echo>Setting default velocity.properties...</echo>
         <copy failonerror="false" verbose="true" overwrite="false" todir="${install.dir}/rxconfig/Server" file="${install.dir}/rxconfig/velocity/2.3/config/*.properties" />
+        <if>
+            <available file="${install.dir}/rxconfig/Server/velocity.properties"/>
+            <then>
+                <replaceregexp file="${install.dir}/rxconfig/Server/velocity.properties"
+                               match="^(\s*velocimacro\.max\.depth\s*=\s*)20(\s*)$"
+                               replace="\140\2"
+                               byline="true" />
+            </then>
+        </if>
 
         <!-- Specify the rxdir in jetty default jvm -->
         <echo>Specifying rxdeploydir in jvm.ini files...</echo>
