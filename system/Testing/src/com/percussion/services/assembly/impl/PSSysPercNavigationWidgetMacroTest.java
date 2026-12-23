@@ -163,6 +163,87 @@ public class PSSysPercNavigationWidgetMacroTest {
                 html.contains(" title=\"Go to: API Guide\">API Guide</a>"));
     }
 
+    @Test
+    public void shouldTerminateOnMultiHopSectionLinkCycle() throws Exception {
+        StubNavNode root = new StubNavNode("guid-root", 0, "Home", "/index.html", "SELF", "");
+        StubNavNode nodeA = new StubNavNode("guid-a", 1, "Section A", "/a/index.html", "OTHER", "");
+        StubNavNode nodeB = new StubNavNode("guid-b", 2, "Section B", "/b/index.html", "OTHER", "");
+        root.addSubmenu(nodeA);
+        nodeA.addSubmenu(nodeB);
+        nodeB.addLink(nodeA);
+
+        String html = renderNav(root, "no", "", 30, 0);
+
+        assertTrue("Expected Section A to render, got:\n" + html, html.contains(">Section A</a>"));
+        assertTrue("Expected Section B to render, got:\n" + html, html.contains(">Section B</a>"));
+    }
+
+    @Test
+    public void shouldTerminateOnCycleInRootLevelSkipBranch() throws Exception {
+        StubNavNode root = new StubNavNode("guid-root", 0, "Home", "/index.html", "ANCESTOR", "");
+        StubNavNode nodeA =
+                new StubNavNode("guid-a", 1, "Section A", "/a/index.html", "ANCESTOR", "");
+        root.addSubmenu(nodeA);
+        nodeA.addLink(root);
+
+        String html = renderNav(root, "no", "", 3, 5);
+
+        assertFalse(
+                "Did not expect depth-0 node rendered when rootlevel=5, got:\n" + html,
+                html.contains(">Home</a>"));
+        assertFalse(
+                "Did not expect depth-1 node rendered when rootlevel=5, got:\n" + html,
+                html.contains(">Section A</a>"));
+    }
+
+    @Test
+    public void shouldRenderSharedSectionLinkInMultipleSiblingBranches() throws Exception {
+        StubNavNode root = new StubNavNode("guid-root", 0, "Home", "/index.html", "SELF", "");
+        StubNavNode branch1 =
+                new StubNavNode("guid-b1", 1, "Branch 1", "/b1/index.html", "OTHER", "");
+        StubNavNode branch2 =
+                new StubNavNode("guid-b2", 1, "Branch 2", "/b2/index.html", "OTHER", "");
+        StubNavNode shared =
+                new StubNavNode("guid-shared", 2, "Shared Page", "/shared/index.html", "OTHER", "");
+        root.addSubmenu(branch1);
+        root.addSubmenu(branch2);
+        branch1.addSubmenu(shared);
+        branch2.addLink(shared);
+
+        String html = renderNav(root, "no", "", 4, 0);
+
+        int firstIdx = html.indexOf(">Shared Page</a>");
+        assertTrue("Expected first Shared Page link, got:\n" + html, firstIdx >= 0);
+        int secondIdx = html.indexOf(">Shared Page</a>", firstIdx + 1);
+        assertTrue(
+                "Expected Shared Page link in both sibling branches, got:\n" + html, secondIdx > firstIdx);
+    }
+
+    @Test
+    public void shouldRenderNavigationTreeDeeperThanTwentyLevels() throws Exception {
+        StubNavNode root = new StubNavNode("guid-0", 0, "Level 0", "/l0/index.html", "SELF", "");
+        StubNavNode current = root;
+        for (int i = 1; i <= 25; i++) {
+            StubNavNode next =
+                    new StubNavNode(
+                            "guid-" + i,
+                            i,
+                            "Level " + i,
+                            "/l" + i + "/index.html",
+                            "OTHER",
+                            "");
+            current.addSubmenu(next);
+            current = next;
+        }
+
+        String html = renderNav(root, "no", "", 30, 0);
+
+        assertTrue("Expected root Level 0 to render, got:\n" + html, html.contains(">Level 0</a>"));
+        assertTrue(
+                "Expected deep Level 25 to render without MacroOverflowException, got:\n" + html,
+                html.contains(">Level 25</a>"));
+    }
+
     private static StubNavNode createSampleTree() {
         StubNavNode root = new StubNavNode("guid-root", 0, "Home", "/index.html", "SELF", "");
         StubNavNode section =
@@ -310,6 +391,10 @@ public class PSSysPercNavigationWidgetMacroTest {
 
         void addSubmenu(StubNavNode child) {
             child.parent = this;
+            submenu.add(child);
+        }
+
+        void addLink(StubNavNode child) {
             submenu.add(child);
         }
 

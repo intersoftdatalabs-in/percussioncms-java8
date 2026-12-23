@@ -1,5 +1,14 @@
 ## Macro, perc_processNavigationNode, is used by Navigation widget, it renders all its descendant nodes
 #macro(perc_processNavigationNode $node $idx $pos $addTitleAttrs $titleNavigateToText $maxRootItems $maxSubItems)
+#if(!$_visitedNavGuids)##
+#set($_visitedNavGuids = [])##
+#end##
+#set($_curNodeGuid = "")##
+#if($node && $node.getGuid())##
+#set($_curNodeGuid = "$!{node.getGuid()}")##
+#end##
+#if($_curNodeGuid == "" || !$_visitedNavGuids.contains($_curNodeGuid))##
+#set($_dummy = $_visitedNavGuids.add($_curNodeGuid))##
 #if(!$_entryIdx)##
 ## Set the entry index, if tree depth is greater than 40, then customer is not using product correctly
 ## The entry index is used to keep track of entry index per node.Depth, as all variables are global
@@ -24,7 +33,7 @@
 #set($_tmp = $_entryIdx.get($node.Depth) + 1)##
 #if($_entryIdx.set($node.Depth, $_tmp))#end## Inside if eval to inhibit rendering
 #if(!(($submenuitem.Depth == $rootlevel) && ($maxRootItems >= 0 && $_tmp > $maxRootItems)) && !(($submenuitem.Depth > $rootlevel) && ($maxSubItems >= 0 && $_tmp > $maxSubItems)))##
-#perc_processNavigationNode($submenuitem,  $_entryIdx.get($node.Depth), 1, $addTitleAttrs, $titleNavigateToText, $maxRootItems $maxSubItems)##
+#perc_processNavigationNode($submenuitem,  $_entryIdx.get($node.Depth), 1, $addTitleAttrs, $titleNavigateToText, $maxRootItems, $maxSubItems)##
 #end##
 #end##
 #end##
@@ -90,7 +99,7 @@
 #set($_tmp = $_entryIdx.get($node.Depth) + 1)##
 #if($_entryIdx.set($node.Depth, $_tmp))#end## Inside if eval to inhibit rendering
 #if(!(($submenuitem.Depth == $rootlevel) && ($maxRootItems >= 0 && $velocityCount > $maxRootItems)) && !(($submenuitem.Depth > $rootlevel) && ($maxSubItems >= 0 && $velocityCount > $maxSubItems)))##
-#perc_processNavigationNode($submenuitem, $_entryIdx.get($node.Depth), $velocityCount, $addTitleAttrs, $titleNavigateToText $maxRootItems $maxSubItems)##
+#perc_processNavigationNode($submenuitem, $_entryIdx.get($node.Depth), $velocityCount, $addTitleAttrs, $titleNavigateToText, $maxRootItems, $maxSubItems)##
 #end##
 #end##
 #if($node.Depth > 0 )</ul></li>#end
@@ -98,5 +107,8 @@
 ##the submenu is empty so we close the <li> element
 </li>
 #end##
+#end##
+#set($_popIdx = $_visitedNavGuids.size() - 1)##
+#set($_dummy = $_visitedNavGuids.remove($_popIdx))##
 #end##
 #end##
