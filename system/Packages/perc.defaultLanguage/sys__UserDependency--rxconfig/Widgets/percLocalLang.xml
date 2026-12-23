@@ -29,7 +29,7 @@
         $resultList = $rx.string.stringToMap(null);
         ##
         for ($j : $jsonArray) {
-             if (!$j.path("protocol").isMissingNode()) {
+             if (! $j.path("protocol").isMissingNode()) {
                 $protocol = $j.path("protocol").asText();
             } else {
                 $protocol = "";

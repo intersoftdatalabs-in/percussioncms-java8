@@ -122,10 +122,10 @@
                                     <version>${maven.version}</version>
                                 </requireMavenVersion>
                                 <requireUpperBoundDeps>
-                                    <excludes />
+                                    <excludes/>
                                 </requireUpperBoundDeps>
-                                <dependencyConvergence />
-                                <banDuplicatePomDependencyVersions />
+                                <dependencyConvergence/>
+                                <banDuplicatePomDependencyVersions/>
                             </rules>
                             <fail>false</fail>
                         </configuration>

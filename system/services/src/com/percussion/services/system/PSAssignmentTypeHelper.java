@@ -43,6 +43,7 @@ import com.percussion.util.PSCms;
 import com.percussion.utils.guid.IPSGuid;
 import com.percussion.utils.request.PSRequestInfo;
 import com.percussion.utils.timing.PSStopwatchStack;
+import com.percussion.workflow.PSWorkFlowUtils;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -77,13 +78,12 @@ public class PSAssignmentTypeHelper
    /**
     * The workflow service
     */
-   private IPSWorkflowService m_workflow = PSWorkflowServiceLocator
-         .getWorkflowService();
+   private IPSWorkflowService m_workflow;
 
    /**
     * The guid manager
     */
-   private IPSGuidManager m_gmgr = PSGuidManagerLocator.getGuidMgr();
+   private IPSGuidManager m_gmgr;
 
    /**
     * The user, never <code>null</code> or empty after construction, constant
@@ -118,6 +118,8 @@ public class PSAssignmentTypeHelper
     */
    public PSAssignmentTypeHelper(String userName, 
          List<String> roles, int community) {
+      m_workflow = PSWorkflowServiceLocator.getWorkflowService();
+      m_gmgr = PSGuidManagerLocator.getGuidMgr();
       init(userName, roles);
 
       m_userCommunityId = community;
@@ -130,8 +132,26 @@ public class PSAssignmentTypeHelper
     * @param roles the roles of the user, never <code>null</code>
     */
    PSAssignmentTypeHelper(String userName, Collection<String> roles) {
+      m_workflow = PSWorkflowServiceLocator.getWorkflowService();
+      m_gmgr = PSGuidManagerLocator.getGuidMgr();
       init(userName, roles);
       m_userCommunityId = 1001; // EI
+   }
+
+   /**
+    * Package-private constructor for unit tests that supply or omit service locators.
+    */
+   PSAssignmentTypeHelper(
+         String userName,
+         Collection<String> roles,
+         int community,
+         IPSWorkflowService workflowService,
+         IPSGuidManager guidMgr)
+   {
+      m_workflow = workflowService;
+      m_gmgr = guidMgr;
+      init(userName, roles);
+      m_userCommunityId = community;
    }
 
    /**
@@ -293,6 +313,14 @@ public class PSAssignmentTypeHelper
                   rval = type;
                }
             }
+         }
+
+         if (rval.getValue() < PSAssignmentTypeEnum.ASSIGNEE.getValue()
+               && PSWorkFlowUtils.isLocalContentWorkflow(wf.getName())
+               && m_roles != null
+               && !m_roles.isEmpty())
+         {
+            rval = PSAssignmentTypeEnum.ASSIGNEE;
          }
       }
 
