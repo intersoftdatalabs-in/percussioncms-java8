@@ -36,6 +36,12 @@ on:
   # Manual re-scan after config changes or after disabling Code Quality / default setup
   workflow_dispatch:
 
+# Serialize runs per ref/PR and cancel superseded runs so back-to-back pushes
+# to main cannot finish out of order and upload stale SARIF over HEAD.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 # Least privilege at workflow level; jobs elevate only what CodeQL needs.
 # Repo may have default_workflow_permissions=read — security-events must be
 # requested explicitly or SARIF upload silently fails to open alerts.
